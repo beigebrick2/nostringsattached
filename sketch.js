@@ -19,6 +19,9 @@ const CPM_SEND_INTERVAL = 100; // ms between scheduler updates
 const READOUT_INTERVAL = 100; // ms between DOM readout updates
 const GYRO_STALE_MS = 1000; // treat sensor as missing after this long
 
+const CANVAS_WIDTH = 800;
+const CANVAS_HEIGHT = 600;
+
 const CIRCLE_LIFETIME = 1500; // ms each trigger circle stays visible
 const MAX_CIRCLES = 200;
 
@@ -60,8 +63,13 @@ let gyroLastSeen = 0;
 let gyroHasRotationRate = false;
 
 function setup() {
-  p5Canvas = createCanvas(800, 600).parent('canvas-container');
+  p5Canvas = createCanvas(CANVAS_WIDTH, CANVAS_HEIGHT).parent('canvas-container');
   p5Canvas.mousePressed(toggleFullscreen);
+
+  // Fill the screen while the canvas is fullscreen, and restore on exit.
+  document.addEventListener('fullscreenchange', handleFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+  window.addEventListener('resize', syncCanvasSize);
 
   // Strudel calls this once per scheduled sound.
   globalThis.__onStrudelTrigger = spawnCircle;
@@ -391,6 +399,30 @@ function updateReadout(source, magnitude, normalized, cpm, dist, lpf, lpq, gain,
   if (text !== lastReadout) {
     readout.textContent = text;
     lastReadout = text;
+  }
+}
+
+// True when the fullscreen element is the p5 canvas.
+function isCanvasFullscreen() {
+  const active = document.fullscreenElement || document.webkitFullscreenElement;
+  return active === p5Canvas?.elt;
+}
+
+function handleFullscreenChange() {
+  syncCanvasSize();
+  // Some browsers only report the new viewport size on the next frame.
+  requestAnimationFrame(syncCanvasSize);
+}
+
+// Match the drawing buffer to the viewport while fullscreen so the canvas
+// fills the screen at native resolution instead of being stretched.
+function syncCanvasSize() {
+  const fullscreen = isCanvasFullscreen();
+  const targetWidth = fullscreen ? window.innerWidth : CANVAS_WIDTH;
+  const targetHeight = fullscreen ? window.innerHeight : CANVAS_HEIGHT;
+
+  if (width !== targetWidth || height !== targetHeight) {
+    resizeCanvas(targetWidth, targetHeight);
   }
 }
 

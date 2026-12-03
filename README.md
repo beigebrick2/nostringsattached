@@ -67,6 +67,11 @@ for the effects, so it does not modify the pattern in the editor.
 
 Click the canvas to make it fullscreen. Click again (or press `Esc`) to exit.
 
+While fullscreen, the canvas resizes its drawing buffer to the viewport, so the
+visuals fill the screen at native resolution instead of being stretched. It
+returns to `800 × 600` when you exit. The resize is also reapplied when the
+window or screen orientation changes.
+
 ## Profiles
 
 A profile is a local JSON file that stores the Strudel code together with the
