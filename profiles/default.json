@@ -1,0 +1,23 @@
+{
+  "name": "Default",
+  "code": "$:sound(\"\")",
+  "settings": {
+    "gyroMin": 0,
+    "gyroMax": 360,
+    "cpmMin": 10,
+    "cpmMax": 40,
+    "distMin": 0,
+    "distMax": 0.5,
+    "lpfMin": 400,
+    "lpfMax": 1600,
+    "lpqMin": 8,
+    "lpqMax": 30,
+    "gainMin": 0.1,
+    "gainMax": 0.7,
+    "transposeMin": -6,
+    "transposeMax": 18,
+    "fallbackInput": 0.65,
+    "spoofEnabled": false,
+    "spoofValue": 0
+  }
+}

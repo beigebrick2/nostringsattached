@@ -1,0 +1,177 @@
+body {
+  margin: 0;
+  font-family: sans-serif;
+  background: #121212;
+}
+
+#stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 0 2rem;
+}
+
+#canvas-container {
+  line-height: 0;
+}
+
+canvas {
+  display: block;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+  cursor: zoom-in;
+}
+
+canvas:fullscreen,
+canvas:-webkit-full-screen {
+  width: 100vw;
+  height: 100vh;
+  object-fit: contain;
+  background: #000;
+  box-shadow: none;
+  cursor: zoom-out;
+}
+
+#debug {
+  width: min(800px, 90vw);
+  box-sizing: border-box;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  font-size: 0.9rem;
+}
+
+.debug-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.debug-row + .debug-row {
+  margin-top: 0.5rem;
+}
+
+.debug-row label {
+  white-space: nowrap;
+  color: #444;
+}
+
+.debug-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+}
+
+.debug-row input[type="number"] {
+  width: 5.5rem;
+  padding: 0.25rem 0.4rem;
+  font: inherit;
+  color: #222;
+  background: #fff;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+}
+
+.debug-row input[type="number"]:focus {
+  outline: 2px solid #4a90d9;
+  outline-offset: 1px;
+}
+
+#profile-controls select,
+#profile-controls input[type="text"],
+#profile-controls button {
+  font: inherit;
+  padding: 0.3rem 0.5rem;
+  color: #222;
+  background: #fff;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+}
+
+#profile-controls select {
+  flex: 1;
+  min-width: 8rem;
+}
+
+#profile-controls input[type="text"] {
+  flex: 1;
+  min-width: 8rem;
+}
+
+#profile-controls button {
+  cursor: pointer;
+  background: #4a90d9;
+  border-color: #3a7cbd;
+  color: #fff;
+}
+
+#profile-controls button:hover:not(:disabled) {
+  background: #3a7cbd;
+}
+
+#profile-controls button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+#profile-controls #profile-overwrite {
+  background: #f0f0f0;
+  border-color: #bbb;
+  color: #222;
+}
+
+#profile-controls #profile-overwrite:hover:not(:disabled) {
+  background: #e2e2e2;
+}
+
+#profile-controls select:focus,
+#profile-controls input[type="text"]:focus,
+#profile-controls button:focus-visible {
+  outline: 2px solid #4a90d9;
+  outline-offset: 1px;
+}
+
+#profile-status {
+  font-size: 0.8rem;
+  color: #2e7d32;
+}
+
+#profile-status:empty {
+  display: none;
+}
+
+#profile-status.error {
+  color: #c62828;
+}
+
+#debug-readout {
+  margin: 0.5rem 0 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  color: #333;
+}
+
+/* Strudel replaces the custom element with a sibling editor root. Hide the
+   empty placeholder so it does not add an extra gap to the layout. */
+strudel-editor {
+  display: none;
+}
+
+/* The real editor root: a 1:1 square filling half of the shorter viewport axis. */
+strudel-editor + div {
+  width: 50vmin;
+  height: 50vmin;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+strudel-editor + div .cm-editor {
+  height: 100%;
+}
+
+strudel-editor + div .cm-scroller {
+  overflow: auto;
+}

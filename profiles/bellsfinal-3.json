@@ -1,0 +1,23 @@
+{
+  "name": "BellsFinal",
+  "code": "//$:sound(\"[piano,organ_4inch/2, organ_full/4,wineglass, sax/1.5]\").punchcard().pan(sine.slow(2)).fast(2).n(irand(20)).gain(0.5).note(choose(\"<c2,g>\",\"a\",\"b\",\"<g2,e>\", \"g\",\"c\")).rarely(add(note(\"c0\"))).sometimes(transpose(choose(\"-12\",\"12\")))\n$:sound(\"[didgeridoo*2.5,flexatone*1.5,kalimba5*6.75,xylophone_hard_ff*7.75, vibraphone*2.65,xylophone_soft_ff*6.25,xylophone_medium_pp*6,organ_full]\").pan(sine.slow(2)).delay(0.4).note(choose(\"c3\",\"d3\",\"e3\",\"g3\",\"a3\")).jux(rev).rarely(add(note(\"c0\"))).n(irand(20))\n$:sound(\"[guiro*0.75,wineglass,wineglass_slow/4,gm_helicopter*2,dantranh_tremolo/2]\").note(choose(\"a2\",\"c2\",\"d2\",\"e2\",\"g2\")).transpose(-12)\n$:sound(\"[wt_digital_crickets/2, pink]\")",
+  "settings": {
+    "gyroMin": 0,
+    "gyroMax": 180,
+    "cpmMin": 5,
+    "cpmMax": 40,
+    "distMin": 0,
+    "distMax": 0.5,
+    "lpfMin": 400,
+    "lpfMax": 1800,
+    "lpqMin": 8,
+    "lpqMax": 18,
+    "gainMin": 0.025,
+    "gainMax": 0.6,
+    "transposeMin": -12,
+    "transposeMax": 18,
+    "fallbackInput": 0,
+    "spoofEnabled": false,
+    "spoofValue": 47
+  }
+}

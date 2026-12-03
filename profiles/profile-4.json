@@ -1,0 +1,23 @@
+{
+  "name": "Profile 4",
+  "code": "//$:sound(\"[piano,organ_4inch/2, organ_full/4,wineglass, sax/1.5]\").punchcard().pan(sine.slow(2)).fast(2).n(irand(20)).gain(0.5).note(choose(\"<c2,g>\",\"a\",\"b\",\"<g2,e>\", \"g\",\"c\")).rarely(add(note(\"c0\"))).sometimes(transpose(choose(\"-12\",\"12\")))\n$:sound(\"[didgeridoo*1.5, kawai*4,gm_tinkle_bell*0.75,xylophone_hard_ff*7.75, dantranh_tremolo,xylophone_soft_ff*4.25,xylophone_medium_pp*3,organ_full]\").pan(sine.slow(2)).delay(0.4).note(choose(\"c3\",\"d3\",\"e3\",\"g3\",\"a3\")).rarely(add(note(\"c0\"))).n(irand(20))\n$:sound(\"[guiro*0.75,wineglass,wineglass_slow/2,gm_helicopter,dantranh_tremolo/2]\").note(choose(\"a2\",\"c2\",\"d2\",\"e2\",\"g2\")).transpose(-12).room(0.2)",
+  "settings": {
+    "gyroMin": 0,
+    "gyroMax": 360,
+    "cpmMin": 5,
+    "cpmMax": 40,
+    "distMin": 0,
+    "distMax": 0.5,
+    "lpfMin": 400,
+    "lpfMax": 1600,
+    "lpqMin": 8,
+    "lpqMax": 28,
+    "gainMin": 0.1,
+    "gainMax": 0.7,
+    "transposeMin": -6,
+    "transposeMax": 18,
+    "fallbackInput": 0.68,
+    "spoofEnabled": false,
+    "spoofValue": 0
+  }
+}

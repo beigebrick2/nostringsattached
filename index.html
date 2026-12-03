@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>p5.js + Strudel</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.3/p5.min.js"></script>
+    <script src="https://unpkg.com/@strudel/repl@latest"></script>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="stage">
+      <div id="canvas-container"></div>
+      <section id="debug" aria-label="Gyroscope debug">
+        <div class="debug-row" id="profile-controls">
+          <label for="profile-select">Profile</label>
+          <select id="profile-select" aria-label="Profile">
+            <option value="">Select a profile…</option>
+          </select>
+          <input id="profile-name" type="text" placeholder="New profile name" aria-label="New profile name" />
+          <button id="profile-save" type="button">Save profile</button>
+          <button id="profile-overwrite" type="button" disabled>Overwrite selected</button>
+          <span id="profile-status" role="status" aria-live="polite"></span>
+        </div>
+        <div class="debug-row" id="debug-controls">
+          <label for="debug-slider">Fallback input</label>
+        </div>
+        <div class="debug-row" id="spoof-controls"></div>
+        <div class="debug-row" id="scale-controls">
+          <label for="gyro-min">Gyro min (°/s)</label>
+          <input id="gyro-min" type="number" value="0" min="0" step="1" inputmode="numeric" />
+          <label for="gyro-range">Gyro max (°/s)</label>
+          <input id="gyro-range" type="number" value="360" min="1" step="1" inputmode="numeric" />
+          <label for="cpm-min">CPM min</label>
+          <input id="cpm-min" type="number" value="10" min="0" step="1" inputmode="numeric" />
+          <label for="cpm-scale">CPM max</label>
+          <input id="cpm-scale" type="number" value="40" min="1" step="1" inputmode="numeric" />
+        </div>
+        <div class="debug-row" id="fx-controls">
+          <label for="dist-min">Dist min</label>
+          <input id="dist-min" type="number" value="0" min="0" step="0.05" inputmode="decimal" />
+          <label for="dist-max">Dist max</label>
+          <input id="dist-max" type="number" value="0.5" min="0" step="0.05" inputmode="decimal" />
+          <label for="lpf-min">LPF min (Hz)</label>
+          <input id="lpf-min" type="number" value="400" min="0" step="10" inputmode="numeric" />
+          <label for="lpf-max">LPF max (Hz)</label>
+          <input id="lpf-max" type="number" value="1600" min="0" step="10" inputmode="numeric" />
+          <label for="lpq-min">LPQ min</label>
+          <input id="lpq-min" type="number" value="8" min="0" step="0.5" inputmode="decimal" />
+          <label for="lpq-max">LPQ max</label>
+          <input id="lpq-max" type="number" value="30" min="0" step="0.5" inputmode="decimal" />
+          <label for="gain-min">Gain min</label>
+          <input id="gain-min" type="number" value="0.1" min="0" step="0.05" inputmode="decimal" />
+          <label for="gain-max">Gain max</label>
+          <input id="gain-max" type="number" value="0.7" min="0" step="0.05" inputmode="decimal" />
+        </div>
+        <div class="debug-row" id="transpose-controls">
+          <label for="transpose-min">Transpose min (semitones)</label>
+          <input id="transpose-min" type="number" value="-6" min="-48" max="48" step="1" inputmode="numeric" />
+          <label for="transpose-max">Transpose max (semitones)</label>
+          <input id="transpose-max" type="number" value="18" min="-48" max="48" step="1" inputmode="numeric" />
+        </div>
+        <p id="debug-readout">source: — · gyro: — · input: — · cpm: — · dist: — · lpf: — · lpq: — · gain: — · transpose: —</p>
+      </section>
+      <strudel-editor id="repl">
+      <!--
+$:sound("[piano,organ_4inch/2, organ_full/4,wineglass, sax/1.5]").punchcard().pan(sine.slow(2)).fast(2).n(irand(20)).gain(0.5).note(choose("<c2,g>","a","b","<g2,e>", "g","c")).rarely(add(note("c0"))).sometimes(transpose(choose("-12","12")))
+
+-->
+      </strudel-editor>
+    </main>
+    <script src="sketch.js"></script>
+    <script>
+      (() => {
+        const repl = document.getElementById('repl');
+        const STORAGE_KEY = 'gyro-profile';
+        const INDEX_URL = 'profiles/index.json';
+
+        // Appended invisibly to each evaluation so every pattern follows the
+        // gyro/slider-driven values from sketch.js. The trigger hook uses
+        // `false` so the default audio output still plays.
+        const FX_CODE = `
+globalThis.all((pattern) =>
+  pattern
+    .dist(globalThis.signal(() => globalThis.__gyroDist))
+    .lpf(globalThis.signal(() => globalThis.__gyroLpf))
+    .lpq(globalThis.signal(() => globalThis.__gyroLpq))
+    .gain(globalThis.signal(() => globalThis.__gyroGain))
+    .transpose(globalThis.signal(() => globalThis.__gyroTranspose))
+    .onTrigger(() => globalThis.__onStrudelTrigger?.(), false)
+);`;
+
+        globalThis.__gyroDist = 0;
+        globalThis.__gyroLpf = 400;
+        globalThis.__gyroLpq = 8;
+        globalThis.__gyroGain = 0;
+        globalThis.__gyroTranspose = 0;
+        globalThis.__onStrudelTrigger = null;
+
+        const installFx = (mirror) => {
+          if (!mirror || mirror.__gyroFxInstalled) return;
+          mirror.__gyroFxInstalled = true;
+          mirror.evaluate = async (autostart = true) => {
+            mirror.flash?.();
+            const code = mirror.code ?? '';
+            await mirror.repl.evaluate(`${code}\n${FX_CODE}`, autostart);
+          };
+        };
+
+        // ---- Profiles -------------------------------------------------
+
+        const selectEl = document.getElementById('profile-select');
+        const nameEl = document.getElementById('profile-name');
+        const saveEl = document.getElementById('profile-save');
+        const overwriteEl = document.getElementById('profile-overwrite');
+        const statusEl = document.getElementById('profile-status');
+
+        let entries = [];
+        let busy = false;
+
+        const updateOverwriteState = () => {
+          if (overwriteEl) {
+            overwriteEl.disabled = busy || !selectEl?.value;
+          }
+        };
+
+        const setBusy = (value) => {
+          busy = value;
+          if (saveEl) saveEl.disabled = value;
+          updateOverwriteState();
+        };
+
+        const setStatus = (text, isError = false) => {
+          if (!statusEl) return;
+          statusEl.textContent = text;
+          statusEl.classList.toggle('error', isError);
+        };
+
+        const normalizeEntry = (item) => {
+          if (typeof item === 'string') {
+            return { file: item, name: item.replace(/\.json$/i, '') };
+          }
+          if (item && typeof item.file === 'string') {
+            return {
+              file: item.file,
+              name: item.name || item.file.replace(/\.json$/i, ''),
+            };
+          }
+          return null;
+        };
+
+        const fetchIndex = async () => {
+          const response = await fetch(`${INDEX_URL}?v=${Date.now()}`, {
+            cache: 'no-store',
+          });
+          if (!response.ok) {
+            throw new Error(`profile index request failed: ${response.status}`);
+          }
+          const data = await response.json();
+          const list = Array.isArray(data)
+            ? data
+            : Array.isArray(data?.profiles)
+              ? data.profiles
+              : [];
+          return list.map(normalizeEntry).filter(Boolean);
+        };
+
+        const populateSelect = (selectedFile = '') => {
+          if (!selectEl) return;
+          const placeholder = document.createElement('option');
+          placeholder.value = '';
+          placeholder.textContent = 'Select a profile…';
+          selectEl.replaceChildren(placeholder);
+
+          for (const entry of entries) {
+            const option = document.createElement('option');
+            option.value = entry.file;
+            option.textContent = entry.name;
+            selectEl.append(option);
+          }
+          selectEl.value = selectedFile;
+          updateOverwriteState();
+        };
+
+        const refreshEntries = async (fallbackEntry) => {
+          try {
+            entries = await fetchIndex();
+          } catch (error) {
+            console.warn('Could not refresh the profile list:', error);
+            entries = [
+              ...entries.filter((entry) => entry.file !== fallbackEntry.file),
+              fallbackEntry,
+            ];
+          }
+        };
+
+        const fetchProfile = async (file) => {
+          const response = await fetch(
+            `profiles/${encodeURIComponent(file)}?v=${Date.now()}`,
+            { cache: 'no-store' },
+          );
+          if (!response.ok) {
+            throw new Error(`profile request failed: ${response.status}`);
+          }
+          return response.json();
+        };
+
+        const applyProfile = async (file, mirror) => {
+          const profile = await fetchProfile(file);
+
+          if (typeof profile.code === 'string') {
+            mirror.setCode(profile.code);
+          }
+          if (profile.settings && typeof profile.settings === 'object') {
+            globalThis.__applyProfileSettings?.(profile.settings);
+          }
+
+          await mirror.evaluate();
+          setStatus(`Loaded “${profile.name || file}”`);
+        };
+
+        const slugify = (value) =>
+          value
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '') || 'profile';
+
+        const downloadProfile = ({ name, code, settings }) => {
+          const json = `${JSON.stringify({ name, code, settings }, null, 2)}\n`;
+          const url = URL.createObjectURL(
+            new Blob([json], { type: 'application/json' }),
+          );
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `${slugify(name)}.json`;
+          link.click();
+          URL.revokeObjectURL(url);
+        };
+
+        const collectPayload = () => {
+          const mirror = repl?.editor;
+          if (!mirror) return null;
+          return {
+            code: mirror.code ?? '',
+            settings: globalThis.__collectProfileSettings?.() ?? {},
+          };
+        };
+
+        const postProfile = async (payload) => {
+          const response = await fetch('api/profiles', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          if (!response.ok) {
+            throw new Error(`save request failed: ${response.status}`);
+          }
+          return response.json();
+        };
+
+        const saveProfile = async () => {
+          const data = collectPayload();
+          if (!data) return;
+
+          const name =
+            (nameEl?.value || '').trim() || `Profile ${entries.length + 1}`;
+          const payload = { name, ...data };
+
+          setBusy(true);
+          try {
+            const created = await postProfile(payload);
+            await refreshEntries({
+              file: created.file,
+              name: created.name || name,
+            });
+            populateSelect(created.file);
+            localStorage.setItem(STORAGE_KEY, created.file);
+            if (nameEl) nameEl.value = '';
+            setStatus(`Saved “${created.name || name}”`);
+          } catch (error) {
+            console.warn(
+              'Could not save to the local server; downloading JSON instead.',
+              error,
+            );
+            downloadProfile(payload);
+            setStatus('Server unavailable — downloaded the profile JSON', true);
+          } finally {
+            setBusy(false);
+          }
+        };
+
+        const overwriteProfile = async () => {
+          const file = selectEl?.value;
+          const data = collectPayload();
+          if (!data) return;
+          if (!file) {
+            setStatus('Select a profile to overwrite', true);
+            return;
+          }
+
+          const entry = entries.find((item) => item.file === file);
+          const name = entry?.name || file.replace(/\.json$/i, '');
+          const payload = { file, name, ...data };
+
+          setBusy(true);
+          try {
+            const updated = await postProfile(payload);
+            const updatedFile = updated.file || file;
+            const updatedName = updated.name || name;
+            await refreshEntries({ file: updatedFile, name: updatedName });
+            populateSelect(updatedFile);
+            localStorage.setItem(STORAGE_KEY, updatedFile);
+            setStatus(`Overwrote “${updatedName}”`);
+          } catch (error) {
+            console.warn(
+              'Could not overwrite on the local server; downloading JSON instead.',
+              error,
+            );
+            downloadProfile({ name, ...data });
+            setStatus('Server unavailable — downloaded the profile JSON', true);
+          } finally {
+            setBusy(false);
+          }
+        };
+
+        selectEl?.addEventListener('change', async () => {
+          updateOverwriteState();
+          const mirror = repl?.editor;
+          const file = selectEl.value;
+          if (!mirror) return;
+
+          if (!file) {
+            localStorage.removeItem(STORAGE_KEY);
+            setStatus('Editing current draft');
+            return;
+          }
+
+          localStorage.setItem(STORAGE_KEY, file);
+          try {
+            await applyProfile(file, mirror);
+          } catch (error) {
+            console.error('Could not load profile:', error);
+            setStatus('Could not load profile', true);
+          }
+        });
+
+        saveEl?.addEventListener('click', saveProfile);
+        overwriteEl?.addEventListener('click', overwriteProfile);
+
+        // ---- Startup --------------------------------------------------
+
+        const waitForMirror = () =>
+          new Promise((resolve) => {
+            const startedAt = Date.now();
+            const check = () => {
+              const mirror = repl?.editor;
+              if (mirror) {
+                resolve(mirror);
+              } else if (Date.now() - startedAt > 15000) {
+                resolve(null);
+              } else {
+                setTimeout(check, 100);
+              }
+            };
+            check();
+          });
+
+        const whenP5Ready = () =>
+          new Promise((resolve) => {
+            if (globalThis.__p5Ready) {
+              resolve();
+              return;
+            }
+            // Don't hang forever if p5 failed to load.
+            const timer = setTimeout(resolve, 10000);
+            window.addEventListener(
+              'p5-ready',
+              () => {
+                clearTimeout(timer);
+                resolve();
+              },
+              { once: true },
+            );
+          });
+
+        let starting = false;
+
+        const start = async () => {
+          if (starting) return;
+          starting = true;
+
+          try {
+            const [mirror] = await Promise.all([waitForMirror(), whenP5Ready()]);
+            if (!mirror) return;
+
+            installFx(mirror);
+
+            try {
+              entries = await fetchIndex();
+              populateSelect('');
+            } catch (error) {
+              console.warn('Profiles are unavailable:', error);
+              setStatus(
+                'Profiles unavailable — serve with python3 serve.py',
+                true,
+              );
+              try {
+                await mirror.evaluate();
+              } catch (evalError) {
+                console.error('Strudel failed to start:', evalError);
+              }
+              return;
+            }
+
+            const savedFile = localStorage.getItem(STORAGE_KEY);
+            const savedEntry = entries.find((entry) => entry.file === savedFile);
+            if (savedEntry) {
+              populateSelect(savedEntry.file);
+              try {
+                await applyProfile(savedEntry.file, mirror);
+                return;
+              } catch (error) {
+                console.warn('Could not restore the saved profile:', error);
+                localStorage.removeItem(STORAGE_KEY);
+                populateSelect('');
+              }
+            }
+
+            setStatus('Editing current draft');
+            try {
+              await mirror.evaluate();
+            } catch (error) {
+              console.error('Strudel failed to start:', error);
+            }
+          } finally {
+            starting = false;
+          }
+        };
+
+        // Start the pattern as soon as the page has loaded. Strudel waits for
+        // samples to load before evaluating, so this is safe to call here.
+        window.addEventListener('load', start);
+
+        // Browsers block audio until a user gesture. Strudel resumes its
+        // AudioContext on the first mousedown; this also covers keyboards and
+        // retries if the editor was not ready during load.
+        const unlockAudio = () => {
+          if (typeof getAudioContext === 'function') {
+            getAudioContext().resume?.();
+          }
+          // `start` already owns the first evaluation; don't race it.
+          if (starting) return;
+
+          const mirror = repl?.editor;
+          if (mirror && !mirror.repl?.scheduler?.started) {
+            const pending = mirror.evaluate?.();
+            if (pending && typeof pending.catch === 'function') {
+              pending.catch(() => {});
+            }
+          }
+        };
+        window.addEventListener('pointerdown', unlockAudio, { once: true });
+        window.addEventListener('keydown', unlockAudio, { once: true });
+      })();
+    </script>
+  </body>
+</html>

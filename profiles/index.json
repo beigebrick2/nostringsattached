@@ -1,0 +1,20 @@
+{
+  "profiles": [
+    {
+      "file": "default.json",
+      "name": "Default"
+    },
+    {
+      "file": "bells.json",
+      "name": "bells"
+    },
+    {
+      "file": "profile-4.json",
+      "name": "Profile 4"
+    },
+    {
+      "file": "bellsfinal-3.json",
+      "name": "BellsFinal"
+    }
+  ]
+}
