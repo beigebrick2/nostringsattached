@@ -45,6 +45,10 @@ Values can be changed live from the panel:
   available (for example on a desktop).
 - **Spoof gyro** — check the box and drag the slider to fake a gyro magnitude
   even on a device that has a real gyro. Its maximum follows **Gyro max**.
+- **Keep screen awake** — uses the Screen Wake Lock API so the phone or laptop
+  screen does not dim or lock while the page is open. On by default, remembered
+  in `localStorage`, and the status label shows whether the lock is active.
+  Needs HTTPS (or `localhost`).
 
 The readout shows the active source, gyro magnitude, normalized input, and the
 resulting CPM, dist, lpf, lpq, gain, and transpose values.
@@ -71,6 +75,22 @@ While fullscreen, the canvas resizes its drawing buffer to the viewport, so the
 visuals fill the screen at native resolution instead of being stretched. It
 returns to `800 × 600` when you exit. The resize is also reapplied when the
 window or screen orientation changes.
+
+## Keep the screen awake
+
+**Keep screen awake** in the debug panel uses the
+[Screen Wake Lock API](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API)
+to stop the device from dimming or locking the screen while the sketch is open.
+It is on by default; uncheck it to let the screen sleep normally.
+
+The browser releases the lock whenever the page is hidden, so the page requests
+a new one when it becomes visible again and after a tap or keypress (some
+browsers only grant it after a user gesture). The status text beside the
+checkbox shows whether the lock is active, paused, or was refused.
+
+The API needs a secure context, so it works on `http://localhost` and over
+HTTPS, but not over a plain-HTTP LAN address. The system can also refuse the
+lock (for example in battery saver mode); tapping the page retries it.
 
 ## Profiles
 
@@ -174,12 +194,14 @@ ipconfig getifaddr en0        # e.g. 172.17.0.91
 ```
 
 Plain HTTP is enough to load the page, play the pattern, edit it, and save
-profiles, but browsers only expose `DeviceMotionEvent` (the gyroscope) in a
+profiles, but the gyroscope (`DeviceMotionEvent`) and the screen wake lock both
+require a
 [secure context](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Secure_Contexts).
-Over HTTP the sketch stays on the **fallback input** / **spoof gyro** sliders.
+Over HTTP the sketch stays on the **fallback input** / **spoof gyro** sliders,
+and **Keep screen awake** reports that HTTPS is needed.
 
-To use the real gyroscope, serve the page over HTTPS. The quickest way is a
-temporary tunnel:
+To use the real gyroscope and keep the screen awake, serve the page over HTTPS.
+The quickest way is a temporary tunnel:
 
 ```sh
 # Cloudflare Tunnel (no account needed for a quick tunnel)

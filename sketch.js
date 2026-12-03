@@ -19,6 +19,8 @@ const CPM_SEND_INTERVAL = 100; // ms between scheduler updates
 const READOUT_INTERVAL = 100; // ms between DOM readout updates
 const GYRO_STALE_MS = 1000; // treat sensor as missing after this long
 
+const WAKE_STORAGE_KEY = 'wake-lock-enabled'; // localStorage key for the toggle
+
 const CANVAS_WIDTH = 800;
 const CANVAS_HEIGHT = 600;
 
@@ -62,6 +64,12 @@ let gyroMagnitude = 0;
 let gyroLastSeen = 0;
 let gyroHasRotationRate = false;
 
+let wakeToggle;
+let wakeStatusEl;
+let wakeLock = null;
+let wakeLockPending = false;
+let wakeEnabled = true;
+
 function setup() {
   p5Canvas = createCanvas(CANVAS_WIDTH, CANVAS_HEIGHT).parent('canvas-container');
   p5Canvas.mousePressed(toggleFullscreen);
@@ -94,6 +102,7 @@ function setup() {
   });
 
   setupGyroscope();
+  setupWakeLock();
 
   // Used by the profile UI in index.html.
   globalThis.__collectProfileSettings = collectProfileSettings;
@@ -367,6 +376,139 @@ function onDeviceMotion(event) {
 
 function gyroIsLive() {
   return gyroHasRotationRate && performance.now() - gyroLastSeen < GYRO_STALE_MS;
+}
+
+// ---- Screen wake lock ------------------------------------------------
+
+// Keep the screen from dimming or locking while the sketch is open. Like the
+// gyroscope, this needs a secure context (HTTPS or localhost).
+function setupWakeLock() {
+  wakeToggle = document.getElementById('wake-toggle');
+  wakeStatusEl = document.getElementById('wake-status');
+
+  let stored = null;
+  try {
+    stored = localStorage.getItem(WAKE_STORAGE_KEY);
+  } catch (error) {
+    // Storage may be unavailable; keep the default.
+  }
+  wakeEnabled = stored !== 'off';
+
+  if (wakeToggle) {
+    wakeToggle.checked = wakeEnabled;
+    wakeToggle.addEventListener('change', () => {
+      wakeEnabled = wakeToggle.checked;
+      try {
+        localStorage.setItem(WAKE_STORAGE_KEY, wakeEnabled ? 'on' : 'off');
+      } catch (error) {
+        // Ignore storage failures; the toggle still works for this visit.
+      }
+
+      if (wakeEnabled) {
+        setWakeStatus('Requesting…');
+        requestWakeLock();
+      } else {
+        releaseWakeLock();
+      }
+    });
+  }
+
+  if (!('wakeLock' in navigator)) {
+    wakeEnabled = false;
+    if (wakeToggle) {
+      wakeToggle.checked = false;
+      wakeToggle.disabled = true;
+    }
+    setWakeStatus(
+      window.isSecureContext
+        ? 'Not supported by this browser'
+        : 'Needs HTTPS (or localhost)',
+      true,
+    );
+    return;
+  }
+
+  // The browser releases the lock whenever the page is hidden, so ask for it
+  // again when the page becomes visible.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      requestWakeLock();
+    }
+  });
+
+  // A user gesture also retries after a rejected request (for example when the
+  // device was in low-power mode while the page loaded).
+  window.addEventListener('pointerdown', requestWakeLock);
+  window.addEventListener('keydown', requestWakeLock);
+
+  if (wakeEnabled) {
+    requestWakeLock();
+  } else {
+    setWakeStatus('Off');
+  }
+}
+
+async function requestWakeLock() {
+  if (!wakeEnabled || !('wakeLock' in navigator)) {
+    return;
+  }
+  if (wakeLock || wakeLockPending || document.visibilityState !== 'visible') {
+    return;
+  }
+
+  wakeLockPending = true;
+  try {
+    const sentinel = await navigator.wakeLock.request('screen');
+    wakeLock = sentinel;
+    setWakeStatus('On', false, true);
+
+    sentinel.addEventListener('release', () => {
+      if (wakeLock === sentinel) {
+        wakeLock = null;
+      }
+      if (!wakeEnabled) {
+        setWakeStatus('Off');
+      } else if (document.visibilityState !== 'visible') {
+        setWakeStatus('Paused while hidden');
+      } else {
+        setWakeStatus('Released by the system', true);
+      }
+    });
+  } catch (error) {
+    console.warn('Could not keep the screen awake:', error);
+    setWakeStatus(
+      window.isSecureContext
+        ? 'Could not acquire (power saving?)'
+        : 'Needs HTTPS (or localhost)',
+      true,
+    );
+  } finally {
+    wakeLockPending = false;
+  }
+}
+
+async function releaseWakeLock() {
+  const sentinel = wakeLock;
+  wakeLock = null;
+
+  if (sentinel) {
+    try {
+      await sentinel.release();
+    } catch (error) {
+      // It may already have been released by the browser.
+    }
+  }
+
+  setWakeStatus('Off');
+}
+
+function setWakeStatus(text, isError = false, isActive = false) {
+  if (!wakeStatusEl) {
+    return;
+  }
+  wakeStatusEl.textContent = text;
+  wakeStatusEl.classList.toggle('error', isError);
+  wakeStatusEl.classList.toggle('active', isActive);
 }
 
 function applyCpm(value, min, max) {

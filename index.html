@@ -60,6 +60,11 @@
           <label for="transpose-max">Transpose max (semitones)</label>
           <input id="transpose-max" type="number" value="18" min="-48" max="48" step="1" inputmode="numeric" />
         </div>
+        <div class="debug-row" id="wake-controls">
+          <label for="wake-toggle">Keep screen awake</label>
+          <input id="wake-toggle" type="checkbox" checked />
+          <span id="wake-status" role="status" aria-live="polite"></span>
+        </div>
         <p id="debug-readout">source: — · gyro: — · input: — · cpm: — · dist: — · lpf: — · lpq: — · gain: — · transpose: —</p>
       </section>
       <strudel-editor id="repl">

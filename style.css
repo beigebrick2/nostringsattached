@@ -145,6 +145,26 @@ canvas:-webkit-full-screen {
   color: #c62828;
 }
 
+#wake-controls input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: #4a90d9;
+}
+
+#wake-status {
+  font-size: 0.8rem;
+  color: #666;
+}
+
+#wake-status.active {
+  color: #2e7d32;
+}
+
+#wake-status.error {
+  color: #c62828;
+}
+
 #debug-readout {
   margin: 0.5rem 0 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
