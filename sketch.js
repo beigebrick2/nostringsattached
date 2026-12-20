@@ -19,16 +19,20 @@ const CPM_SEND_INTERVAL = 100; // ms between scheduler updates
 const READOUT_INTERVAL = 100; // ms between DOM readout updates
 const GYRO_STALE_MS = 1000; // treat sensor as missing after this long
 
+// ---- Background circle matrix ----
+const MATRIX_MIN_SPACING = 26;
+const MATRIX_MAX_SPACING = 46;
+const MATRIX_TARGET_DIVISOR = 20; // shorter viewport edge / divisor = spacing
+const OFF_RADIUS_RATIO = 0.2; // off circle radius relative to spacing
+const ON_THRESHOLD = 0.15; // level above which a circle counts as "on"
+const LEVEL_HALF_LIFE = 700; // ms for a lit circle to fade halfway
+const BURST_SPEED = 340; // px/s the ring expands
+const BURST_LIFETIME = 1200; // ms a ring lives
+const BURST_BAND = 80; // px thickness of the ring that lights circles
+const MAX_BURSTS = 24;
+const CONNECT_MAX_RING = 10; // farthest grid ring searched for a neighbour
+
 const WAKE_STORAGE_KEY = 'wake-lock-enabled'; // localStorage key for the toggle
-
-const CANVAS_WIDTH = 800;
-const CANVAS_HEIGHT = 600;
-
-const CIRCLE_LIFETIME = 1500; // ms each trigger circle stays visible
-const MAX_CIRCLES = 200;
-
-// Circles spawned by Strudel sound triggers.
-const circles = [];
 
 // Profile key -> debug panel input id.
 const PROFILE_FIELDS = [
@@ -48,7 +52,9 @@ const PROFILE_FIELDS = [
   ['transposeMax', 'transpose-max'],
 ];
 
-let p5Canvas;
+const lerp = (from, to, amount) => from + (to - from) * amount;
+const constrain = (value, min, max) => Math.min(Math.max(value, min), max);
+
 let debugSlider;
 let spoofToggle;
 let spoofSlider;
@@ -70,55 +76,50 @@ let wakeLock = null;
 let wakeLockPending = false;
 let wakeEnabled = true;
 
-function setup() {
-  p5Canvas = createCanvas(CANVAS_WIDTH, CANVAS_HEIGHT).parent('canvas-container');
-  p5Canvas.mousePressed(toggleFullscreen);
+let bgCanvas;
+let bgCtx;
+let offLayer;
+let offCtx;
+let onSprite;
+let offSprite;
+let matrixCols = 0;
+let matrixRows = 0;
+let matrixSpacing = MATRIX_MIN_SPACING;
+let matrixOffsetX = 0;
+let matrixOffsetY = 0;
+let matrixLevels = new Float32Array(0);
+let bursts = [];
+let lastVisualTime = 0;
 
-  // Fill the screen while the canvas is fullscreen, and restore on exit.
-  document.addEventListener('fullscreenchange', handleFullscreenChange);
-  document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
-  window.addEventListener('resize', syncCanvasSize);
+function init() {
+  debugSlider = document.getElementById('debug-slider');
+  spoofToggle = document.getElementById('spoof-enabled');
+  spoofSlider = document.getElementById('spoof-slider');
 
-  // Strudel calls this once per scheduled sound.
-  globalThis.__onStrudelTrigger = spawnCircle;
-
-  debugSlider = createSlider(0, 1, 0, 0.01);
-  debugSlider.parent('debug-controls');
-  debugSlider.elt.id = 'debug-slider';
-  debugSlider.elt.setAttribute('aria-label', 'Fallback input magnitude');
-
-  spoofToggle = createCheckbox('Spoof gyro (°/s)', false);
-  spoofToggle.parent('spoof-controls');
-  spoofToggle.elt.id = 'spoof-enabled';
-
-  spoofSlider = createSlider(0, DEFAULT_GYRO_RANGE_DPS, 0, 1);
-  spoofSlider.parent('spoof-controls');
-  spoofSlider.elt.id = 'spoof-slider';
-  spoofSlider.elt.setAttribute('aria-label', 'Spoofed gyro magnitude in degrees per second');
-  spoofSlider.elt.disabled = true;
-
-  spoofToggle.changed(() => {
-    spoofSlider.elt.disabled = !spoofToggle.checked();
+  spoofToggle?.addEventListener('change', () => {
+    if (spoofSlider) spoofSlider.disabled = !spoofToggle.checked;
   });
 
   setupGyroscope();
   setupWakeLock();
+  setupBackground();
+
+  // Strudel calls this once per scheduled sound (see FX_CODE in index.html).
+  globalThis.__onStrudelTrigger = spawnBurst;
 
   // Used by the profile UI in index.html.
   globalThis.__collectProfileSettings = collectProfileSettings;
   globalThis.__applyProfileSettings = applyProfileSettings;
-  globalThis.__p5Ready = true;
-  window.dispatchEvent(new Event('p5-ready'));
+
+  requestAnimationFrame(tick);
 }
 
-function draw() {
-  background(220);
-  drawCircles();
+function tick(now) {
+  updateVisuals(now);
 
-  const now = performance.now();
   const settings = readSettings();
   const gyroLive = gyroIsLive();
-  const sliderValue = Number(debugSlider.value());
+  const sliderValue = Number(debugSlider?.value ?? 0);
 
   syncSpoofRange(settings.gyroRange);
 
@@ -126,9 +127,9 @@ function draw() {
   let magnitude;
   let normalized;
 
-  if (spoofToggle.checked()) {
+  if (spoofToggle?.checked) {
     source = 'spoof';
-    magnitude = Number(spoofSlider.value());
+    magnitude = Number(spoofSlider?.value ?? 0);
     normalized = normalizeMagnitude(magnitude, settings);
   } else if (gyroLive) {
     source = 'gyro';
@@ -168,38 +169,8 @@ function draw() {
     updateReadout(source, magnitude, normalized, cpm, dist, lpf, lpq, gain, transpose);
     lastReadoutTime = now;
   }
-}
 
-// Called by Strudel's onTrigger hook once for every scheduled sound.
-function spawnCircle() {
-  circles.push({
-    x: random(width),
-    y: random(height),
-    radius: random(10, Math.min(width, height) * 0.15),
-    born: millis(),
-  });
-
-  if (circles.length > MAX_CIRCLES) {
-    circles.shift();
-  }
-}
-
-function drawCircles() {
-  const now = millis();
-  noStroke();
-
-  for (let i = circles.length - 1; i >= 0; i--) {
-    const circleData = circles[i];
-    const age = (now - circleData.born) / CIRCLE_LIFETIME;
-
-    if (age >= 1) {
-      circles.splice(i, 1);
-      continue;
-    }
-
-    fill(40, 110, 200, 200 * (1 - age));
-    circle(circleData.x, circleData.y, circleData.radius * 2);
-  }
+  requestAnimationFrame(tick);
 }
 
 // Reads the editable values from the debug panel, falling back to defaults
@@ -265,9 +236,9 @@ function collectProfileSettings() {
     gainMax: settings.gainMax,
     transposeMin: settings.transposeMin,
     transposeMax: settings.transposeMax,
-    fallbackInput: Number(debugSlider.value()),
-    spoofEnabled: spoofToggle.checked(),
-    spoofValue: Number(spoofSlider.value()),
+    fallbackInput: Number(debugSlider?.value ?? 0),
+    spoofEnabled: Boolean(spoofToggle?.checked),
+    spoofValue: Number(spoofSlider?.value ?? 0),
   };
 }
 
@@ -286,20 +257,20 @@ function applyProfileSettings(settings) {
     el.value = String(value);
   }
 
-  if (Number.isFinite(Number(settings.fallbackInput))) {
-    debugSlider.value(settings.fallbackInput);
+  if (debugSlider && Number.isFinite(Number(settings.fallbackInput))) {
+    debugSlider.value = String(settings.fallbackInput);
   }
 
-  if (settings.spoofEnabled != null) {
-    spoofToggle.checked(Boolean(settings.spoofEnabled));
-    spoofSlider.elt.disabled = !spoofToggle.checked();
+  if (spoofToggle && settings.spoofEnabled != null) {
+    spoofToggle.checked = Boolean(settings.spoofEnabled);
+    if (spoofSlider) spoofSlider.disabled = !spoofToggle.checked;
   }
 
   // Apply the gyro window before restoring the spoof value.
   syncSpoofRange(readSettings().gyroRange);
 
-  if (Number.isFinite(Number(settings.spoofValue))) {
-    spoofSlider.value(settings.spoofValue);
+  if (spoofSlider && Number.isFinite(Number(settings.spoofValue))) {
+    spoofSlider.value = String(settings.spoofValue);
   }
 }
 
@@ -317,13 +288,13 @@ function readNumber(id, fallback, min, max) {
 
 // Keep the spoof slider's range in sync with the editable gyro max.
 function syncSpoofRange(gyroRange) {
-  if (gyroRange === spoofSliderMax) {
+  if (!spoofSlider || gyroRange === spoofSliderMax) {
     return;
   }
   spoofSliderMax = gyroRange;
-  spoofSlider.elt.max = String(gyroRange);
-  if (Number(spoofSlider.value()) > gyroRange) {
-    spoofSlider.value(gyroRange);
+  spoofSlider.max = String(gyroRange);
+  if (Number(spoofSlider.value) > gyroRange) {
+    spoofSlider.value = String(gyroRange);
   }
 }
 
@@ -544,48 +515,286 @@ function updateReadout(source, magnitude, normalized, cpm, dist, lpf, lpq, gain,
   }
 }
 
-// True when the fullscreen element is the p5 canvas.
-function isCanvasFullscreen() {
-  const active = document.fullscreenElement || document.webkitFullscreenElement;
-  return active === p5Canvas?.elt;
-}
+// ---- Background circle matrix ---------------------------------------
 
-function handleFullscreenChange() {
-  syncCanvasSize();
-  // Some browsers only report the new viewport size on the next frame.
-  requestAnimationFrame(syncCanvasSize);
-}
-
-// Match the drawing buffer to the viewport while fullscreen so the canvas
-// fills the screen at native resolution instead of being stretched.
-function syncCanvasSize() {
-  const fullscreen = isCanvasFullscreen();
-  const targetWidth = fullscreen ? window.innerWidth : CANVAS_WIDTH;
-  const targetHeight = fullscreen ? window.innerHeight : CANVAS_HEIGHT;
-
-  if (width !== targetWidth || height !== targetHeight) {
-    resizeCanvas(targetWidth, targetHeight);
+function setupBackground() {
+  bgCanvas = document.getElementById('background');
+  if (!bgCanvas) {
+    return;
   }
+  bgCtx = bgCanvas.getContext('2d');
+  onSprite = createMatrixSprite(true);
+  offSprite = createMatrixSprite(false);
+  resizeBackground();
+  window.addEventListener('resize', resizeBackground);
 }
 
-// Canvas-only fullscreen, toggled by clicking the canvas.
-function toggleFullscreen() {
-  const active = document.fullscreenElement || document.webkitFullscreenElement;
-  if (active) {
-    if (document.exitFullscreen) {
-      document.exitFullscreen();
-    } else if (document.webkitExitFullscreen) {
-      document.webkitExitFullscreen();
-    }
+function resizeBackground() {
+  if (!bgCtx) {
     return;
   }
 
-  const el = p5Canvas?.elt;
-  if (el?.requestFullscreen) {
-    el.requestFullscreen();
-  } else if (el?.webkitRequestFullscreen) {
-    el.webkitRequestFullscreen();
-  } else {
-    fullscreen(true);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const viewWidth = window.innerWidth;
+  const viewHeight = window.innerHeight;
+
+  bgCanvas.width = Math.max(1, Math.round(viewWidth * dpr));
+  bgCanvas.height = Math.max(1, Math.round(viewHeight * dpr));
+  bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  matrixSpacing = constrain(
+    Math.min(viewWidth, viewHeight) / MATRIX_TARGET_DIVISOR,
+    MATRIX_MIN_SPACING,
+    MATRIX_MAX_SPACING,
+  );
+  matrixCols = Math.ceil(viewWidth / matrixSpacing) + 1;
+  matrixRows = Math.ceil(viewHeight / matrixSpacing) + 1;
+  matrixOffsetX = (viewWidth - (matrixCols - 1) * matrixSpacing) / 2;
+  matrixOffsetY = (viewHeight - (matrixRows - 1) * matrixSpacing) / 2;
+  matrixLevels = new Float32Array(matrixCols * matrixRows);
+  bursts = [];
+
+  // The off state never changes, so render it once into its own layer.
+  offLayer = document.createElement('canvas');
+  offLayer.width = bgCanvas.width;
+  offLayer.height = bgCanvas.height;
+  offCtx = offLayer.getContext('2d');
+  offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const size = matrixSpacing * OFF_RADIUS_RATIO * 2;
+  for (let row = 0; row < matrixRows; row++) {
+    for (let col = 0; col < matrixCols; col++) {
+      const x = matrixOffsetX + col * matrixSpacing;
+      const y = matrixOffsetY + row * matrixSpacing;
+      offCtx.drawImage(offSprite, x - size / 2, y - size / 2, size, size);
+    }
   }
 }
+
+// Pre-renders one circle: white with a light blue glow when on, dark blue
+// with a black glow when off.
+function createMatrixSprite(isOn) {
+  const size = 128;
+  const sprite = document.createElement('canvas');
+  sprite.width = size;
+  sprite.height = size;
+  const ctx = sprite.getContext('2d');
+  const center = size / 2;
+  const gradient = ctx.createRadialGradient(center, center, 0, center, center, center);
+
+  if (isOn) {
+    gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    gradient.addColorStop(0.28, 'rgba(235, 250, 255, 0.95)');
+    gradient.addColorStop(0.5, 'rgba(125, 211, 252, 0.6)');
+    gradient.addColorStop(0.75, 'rgba(56, 189, 248, 0.22)');
+    gradient.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  } else {
+    gradient.addColorStop(0, 'rgba(26, 55, 120, 1)');
+    gradient.addColorStop(0.4, 'rgba(13, 32, 74, 0.9)');
+    gradient.addColorStop(0.7, 'rgba(0, 0, 0, 0.65)');
+    gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  }
+
+  ctx.fillStyle = gradient;
+  ctx.beginPath();
+  ctx.arc(center, center, center, 0, Math.PI * 2);
+  ctx.fill();
+  return sprite;
+}
+
+// Called by Strudel for every scheduled sound: a ring bursts outward from a
+// random point and lights the matrix circles it passes over.
+function spawnBurst() {
+  if (!bgCtx) {
+    return;
+  }
+  bursts.push({
+    x: Math.random() * window.innerWidth,
+    y: Math.random() * window.innerHeight,
+    born: performance.now(),
+  });
+  if (bursts.length > MAX_BURSTS) {
+    bursts.shift();
+  }
+}
+
+function updateVisuals(now) {
+  if (!bgCtx) {
+    return;
+  }
+
+  const dt = lastVisualTime ? Math.min(0.1, (now - lastVisualTime) / 1000) : 0;
+  lastVisualTime = now;
+
+  // Fade every lit circle back towards off.
+  const decay = Math.pow(0.5, (dt * 1000) / LEVEL_HALF_LIFE);
+  if (decay < 1) {
+    for (let i = 0; i < matrixLevels.length; i++) {
+      const level = matrixLevels[i];
+      if (level === 0) {
+        continue;
+      }
+      const next = level * decay;
+      matrixLevels[i] = next < 0.01 ? 0 : next;
+    }
+  }
+
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const burst = bursts[i];
+    const age = now - burst.born;
+    if (age > BURST_LIFETIME) {
+      bursts.splice(i, 1);
+      continue;
+    }
+    exciteBurst(burst, age);
+  }
+
+  drawMatrix();
+}
+
+function exciteBurst(burst, age) {
+  const radius = (age / 1000) * BURST_SPEED;
+  const fade = 1 - age / BURST_LIFETIME;
+  const inner = radius - BURST_BAND;
+  const outer = radius + BURST_BAND;
+
+  const minCol = Math.max(
+    0,
+    Math.floor((burst.x - outer - matrixOffsetX) / matrixSpacing),
+  );
+  const maxCol = Math.min(
+    matrixCols - 1,
+    Math.ceil((burst.x + outer - matrixOffsetX) / matrixSpacing),
+  );
+  const minRow = Math.max(
+    0,
+    Math.floor((burst.y - outer - matrixOffsetY) / matrixSpacing),
+  );
+  const maxRow = Math.min(
+    matrixRows - 1,
+    Math.ceil((burst.y + outer - matrixOffsetY) / matrixSpacing),
+  );
+
+  for (let row = minRow; row <= maxRow; row++) {
+    const dy = matrixOffsetY + row * matrixSpacing - burst.y;
+    for (let col = minCol; col <= maxCol; col++) {
+      const dx = matrixOffsetX + col * matrixSpacing - burst.x;
+      const distance = Math.hypot(dx, dy);
+      if (distance < inner || distance > outer) {
+        continue;
+      }
+      const strength = fade * (1 - Math.abs(distance - radius) / BURST_BAND);
+      if (strength <= 0) {
+        continue;
+      }
+      const index = row * matrixCols + col;
+      if (matrixLevels[index] < strength) {
+        matrixLevels[index] = strength;
+      }
+    }
+  }
+}
+
+function drawMatrix() {
+  const viewWidth = window.innerWidth;
+  const viewHeight = window.innerHeight;
+
+  bgCtx.clearRect(0, 0, viewWidth, viewHeight);
+  bgCtx.drawImage(offLayer, 0, 0, viewWidth, viewHeight);
+
+  // Collect the lit circles once.
+  const lit = [];
+  for (let row = 0; row < matrixRows; row++) {
+    for (let col = 0; col < matrixCols; col++) {
+      const level = matrixLevels[row * matrixCols + col];
+      if (level > ON_THRESHOLD) {
+        lit.push({ col, row, level });
+      }
+    }
+  }
+
+  drawConnections(lit);
+
+  for (const cell of lit) {
+    const x = matrixOffsetX + cell.col * matrixSpacing;
+    const y = matrixOffsetY + cell.row * matrixSpacing;
+    const size = matrixSpacing * (0.6 + 0.45 * cell.level);
+
+    bgCtx.globalAlpha = Math.min(1, 0.35 + 0.65 * cell.level);
+    bgCtx.drawImage(onSprite, x - size / 2, y - size / 2, size, size);
+  }
+  bgCtx.globalAlpha = 1;
+}
+
+// Each on circle draws a line to its closest on circle, so bursts leave a
+// glowing web behind them.
+function drawConnections(lit) {
+  if (lit.length < 2) {
+    return;
+  }
+
+  bgCtx.lineCap = 'round';
+
+  for (const cell of lit) {
+    const nearest = findNearestLit(cell.col, cell.row);
+    if (!nearest) {
+      continue;
+    }
+
+    const x1 = matrixOffsetX + cell.col * matrixSpacing;
+    const y1 = matrixOffsetY + cell.row * matrixSpacing;
+    const x2 = matrixOffsetX + nearest.col * matrixSpacing;
+    const y2 = matrixOffsetY + nearest.row * matrixSpacing;
+    const alpha = Math.min(1, (cell.level + nearest.level) / 2);
+
+    bgCtx.beginPath();
+    bgCtx.moveTo(x1, y1);
+    bgCtx.lineTo(x2, y2);
+
+    // Wide, faint stroke for the glow, thin bright stroke for the core.
+    bgCtx.strokeStyle = `rgba(56, 189, 248, ${0.22 * alpha})`;
+    bgCtx.lineWidth = matrixSpacing * 0.22;
+    bgCtx.stroke();
+
+    bgCtx.strokeStyle = `rgba(214, 244, 255, ${0.8 * alpha})`;
+    bgCtx.lineWidth = Math.max(1, matrixSpacing * 0.045);
+    bgCtx.stroke();
+  }
+}
+
+// Finds the closest lit cell by searching grid rings outward from (col, row).
+function findNearestLit(col, row) {
+  for (let ring = 1; ring <= CONNECT_MAX_RING; ring++) {
+    let best = null;
+    let bestDistance = Infinity;
+
+    for (let dr = -ring; dr <= ring; dr++) {
+      for (let dc = -ring; dc <= ring; dc++) {
+        if (Math.max(Math.abs(dr), Math.abs(dc)) !== ring) {
+          continue;
+        }
+        const r = row + dr;
+        const c = col + dc;
+        if (r < 0 || r >= matrixRows || c < 0 || c >= matrixCols) {
+          continue;
+        }
+        const level = matrixLevels[r * matrixCols + c];
+        if (level <= ON_THRESHOLD) {
+          continue;
+        }
+        const distance = dr * dr + dc * dc;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = { col: c, row: r, level };
+        }
+      }
+    }
+
+    if (best) {
+      return best;
+    }
+  }
+  return null;
+}
+
+init();

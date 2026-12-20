@@ -1,45 +1,133 @@
+:root {
+  --bg: #050208;
+  --panel: #150b24;
+  --panel-border: #3b1d63;
+  --text: #e9dcff;
+  --muted: #a78bc8;
+  --purple: #a855f7;
+  --purple-deep: #6d28d9;
+  --blue: #7dd3fc;
+  --blue-strong: #38bdf8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
 body {
   margin: 0;
-  font-family: sans-serif;
-  background: #121212;
+  min-height: 100vh;
+  font-family: "Comic Sans MS", "Comic Sans", "Chalkboard SE", cursive, sans-serif;
+  color: var(--text);
+  background:
+    radial-gradient(circle at 50% 0%, #2a1145 0%, #0d0616 45%, var(--bg) 100%)
+    fixed;
 }
 
 #stage {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1rem;
-  padding: 1rem 0 2rem;
+  gap: 1.25rem;
+  padding: 2rem 1rem 3rem;
 }
 
-#canvas-container {
-  line-height: 0;
-}
-
-canvas {
+/* Full-viewport circle matrix behind the UI. */
+#background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
   display: block;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
-  cursor: zoom-in;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
-canvas:fullscreen,
-canvas:-webkit-full-screen {
-  width: 100vw !important;
-  height: 100vh !important;
-  object-fit: contain;
-  background: #000;
-  box-shadow: none;
-  cursor: zoom-out;
+/* ---- Start button -------------------------------------------------- */
+
+#start {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 1rem;
+  font: inherit;
+  font-size: clamp(3rem, 14vw, 10rem);
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  color: var(--blue);
+  background:
+    radial-gradient(
+      circle at 50% 50%,
+      rgba(42, 18, 71, 0.92) 0%,
+      rgba(10, 4, 20, 0.96) 55%,
+      rgba(5, 2, 8, 0.98) 100%
+    );
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+  text-shadow: 0 0 14px rgba(125, 211, 252, 0.8);
+  box-shadow:
+    inset 0 0 80px rgba(125, 211, 252, 0.18),
+    inset 0 0 200px rgba(124, 58, 237, 0.25);
+  transition:
+    box-shadow 0.2s ease,
+    background 0.2s ease;
 }
+
+#start:hover,
+#start:focus-visible {
+  outline: none;
+  background:
+    radial-gradient(
+      circle at 50% 50%,
+      rgba(58, 26, 96, 0.94) 0%,
+      rgba(16, 7, 30, 0.97) 55%,
+      rgba(5, 2, 8, 0.99) 100%
+    );
+  box-shadow:
+    inset 0 0 120px rgba(125, 211, 252, 0.3),
+    inset 0 0 260px rgba(124, 58, 237, 0.35);
+}
+
+/* ---- Debug panel (hidden until opened) ------------------------------ */
 
 #debug {
   width: min(800px, 90vw);
-  box-sizing: border-box;
   padding: 0.75rem 1rem;
-  background: #fff;
-  border-radius: 6px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  color: var(--text);
+  background: rgba(21, 11, 36, 0.92);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
   font-size: 0.9rem;
+  box-shadow: 0 0 24px rgba(124, 58, 237, 0.25);
+}
+
+#debug summary {
+  cursor: pointer;
+  width: fit-content;
+  padding: 0.15rem 0.4rem;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  user-select: none;
+}
+
+#debug summary:hover {
+  color: var(--text);
+}
+
+#debug[open] summary {
+  margin-bottom: 0.5rem;
 }
 
 .debug-row {
@@ -55,26 +143,27 @@ canvas:-webkit-full-screen {
 
 .debug-row label {
   white-space: nowrap;
-  color: #444;
+  color: var(--muted);
 }
 
 .debug-row input[type="range"] {
   flex: 1;
   min-width: 0;
+  accent-color: var(--blue);
 }
 
 .debug-row input[type="number"] {
   width: 5.5rem;
   padding: 0.25rem 0.4rem;
   font: inherit;
-  color: #222;
-  background: #fff;
-  border: 1px solid #bbb;
+  color: var(--text);
+  background: #0d0616;
+  border: 1px solid var(--panel-border);
   border-radius: 4px;
 }
 
 .debug-row input[type="number"]:focus {
-  outline: 2px solid #4a90d9;
+  outline: 2px solid var(--blue);
   outline-offset: 1px;
 }
 
@@ -83,15 +172,20 @@ canvas:-webkit-full-screen {
 #profile-controls button {
   font: inherit;
   padding: 0.3rem 0.5rem;
-  color: #222;
-  background: #fff;
-  border: 1px solid #bbb;
+  color: var(--text);
+  background: #0d0616;
+  border: 1px solid var(--panel-border);
   border-radius: 4px;
 }
 
 #profile-controls select {
   flex: 1;
   min-width: 8rem;
+}
+
+#profile-controls select option {
+  color: var(--text);
+  background: #150b24;
 }
 
 #profile-controls input[type="text"] {
@@ -101,40 +195,36 @@ canvas:-webkit-full-screen {
 
 #profile-controls button {
   cursor: pointer;
-  background: #4a90d9;
-  border-color: #3a7cbd;
-  color: #fff;
+  color: var(--blue);
+  background: linear-gradient(180deg, #2a1247, #150a26);
+  border-color: var(--blue);
+  box-shadow: 0 0 10px rgba(125, 211, 252, 0.35);
+  transition:
+    box-shadow 0.2s ease,
+    background 0.2s ease;
 }
 
 #profile-controls button:hover:not(:disabled) {
-  background: #3a7cbd;
+  background: linear-gradient(180deg, #3a1a60, #1d0d33);
+  box-shadow: 0 0 18px rgba(125, 211, 252, 0.65);
 }
 
 #profile-controls button:disabled {
-  opacity: 0.6;
+  opacity: 0.45;
   cursor: default;
-}
-
-#profile-controls #profile-overwrite {
-  background: #f0f0f0;
-  border-color: #bbb;
-  color: #222;
-}
-
-#profile-controls #profile-overwrite:hover:not(:disabled) {
-  background: #e2e2e2;
+  box-shadow: none;
 }
 
 #profile-controls select:focus,
 #profile-controls input[type="text"]:focus,
 #profile-controls button:focus-visible {
-  outline: 2px solid #4a90d9;
+  outline: 2px solid var(--blue);
   outline-offset: 1px;
 }
 
 #profile-status {
   font-size: 0.8rem;
-  color: #2e7d32;
+  color: #86efac;
 }
 
 #profile-status:empty {
@@ -142,35 +232,37 @@ canvas:-webkit-full-screen {
 }
 
 #profile-status.error {
-  color: #c62828;
+  color: #fca5a5;
 }
 
 #wake-controls input[type="checkbox"] {
   width: 1rem;
   height: 1rem;
   margin: 0;
-  accent-color: #4a90d9;
+  accent-color: var(--blue);
 }
 
 #wake-status {
   font-size: 0.8rem;
-  color: #666;
+  color: var(--muted);
 }
 
 #wake-status.active {
-  color: #2e7d32;
+  color: #86efac;
 }
 
 #wake-status.error {
-  color: #c62828;
+  color: #fca5a5;
 }
 
 #debug-readout {
   margin: 0.5rem 0 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: inherit;
   font-size: 0.8rem;
-  color: #333;
+  color: var(--muted);
 }
+
+/* ---- Strudel editor ------------------------------------------------- */
 
 /* Strudel replaces the custom element with a sibling editor root. Hide the
    empty placeholder so it does not add an extra gap to the layout. */
@@ -183,9 +275,13 @@ strudel-editor + div {
   width: 50vmin;
   height: 50vmin;
   aspect-ratio: 1 / 1;
+  margin-top: 0.75rem;
   overflow: hidden;
-  border-radius: 6px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  box-shadow:
+    0 0 24px rgba(124, 58, 237, 0.35),
+    0 0 60px rgba(124, 58, 237, 0.15);
 }
 
 strudel-editor + div .cm-editor {

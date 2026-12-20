@@ -3,15 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>p5.js + Strudel</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.3/p5.min.js"></script>
+    <title>Strudel Gyro</title>
     <script src="https://unpkg.com/@strudel/repl@latest"></script>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
+    <canvas id="background" aria-hidden="true"></canvas>
     <main id="stage">
-      <div id="canvas-container"></div>
-      <section id="debug" aria-label="Gyroscope debug">
+      <button id="start" type="button">start</button>
+      <details id="debug" aria-label="Debug controls">
+        <summary>Debug</summary>
         <div class="debug-row" id="profile-controls">
           <label for="profile-select">Profile</label>
           <select id="profile-select" aria-label="Profile">
@@ -24,8 +25,12 @@
         </div>
         <div class="debug-row" id="debug-controls">
           <label for="debug-slider">Fallback input</label>
+          <input id="debug-slider" type="range" min="0" max="1" step="0.01" value="0" aria-label="Fallback input magnitude" />
         </div>
-        <div class="debug-row" id="spoof-controls"></div>
+        <div class="debug-row" id="spoof-controls">
+          <label><input id="spoof-enabled" type="checkbox" /> Spoof gyro (°/s)</label>
+          <input id="spoof-slider" type="range" min="0" max="360" step="1" value="0" disabled aria-label="Spoofed gyro magnitude in degrees per second" />
+        </div>
         <div class="debug-row" id="scale-controls">
           <label for="gyro-min">Gyro min (°/s)</label>
           <input id="gyro-min" type="number" value="0" min="0" step="1" inputmode="numeric" />
@@ -66,13 +71,13 @@
           <span id="wake-status" role="status" aria-live="polite"></span>
         </div>
         <p id="debug-readout">source: — · gyro: — · input: — · cpm: — · dist: — · lpf: — · lpq: — · gain: — · transpose: —</p>
-      </section>
-      <strudel-editor id="repl">
-      <!--
+        <strudel-editor id="repl">
+        <!--
 $:sound("[piano,organ_4inch/2, organ_full/4,wineglass, sax/1.5]").punchcard().pan(sine.slow(2)).fast(2).n(irand(20)).gain(0.5).note(choose("<c2,g>","a","b","<g2,e>", "g","c")).rarely(add(note("c0"))).sometimes(transpose(choose("-12","12")))
 
 -->
-      </strudel-editor>
+        </strudel-editor>
+      </details>
     </main>
     <script src="sketch.js"></script>
     <script>
@@ -80,6 +85,7 @@ $:sound("[piano,organ_4inch/2, organ_full/4,wineglass, sax/1.5]").punchcard().pa
         const repl = document.getElementById('repl');
         const STORAGE_KEY = 'gyro-profile';
         const INDEX_URL = 'profiles/index.json';
+        const DEFAULT_PROFILE = 'profile-4.json';
 
         // Appended invisibly to each evaluation so every pattern follows the
         // gyro/slider-driven values from sketch.js. The trigger hook uses
@@ -100,7 +106,6 @@ globalThis.all((pattern) =>
         globalThis.__gyroLpq = 8;
         globalThis.__gyroGain = 0;
         globalThis.__gyroTranspose = 0;
-        globalThis.__onStrudelTrigger = null;
 
         const installFx = (mirror) => {
           if (!mirror || mirror.__gyroFxInstalled) return;
@@ -210,7 +215,7 @@ globalThis.all((pattern) =>
           return response.json();
         };
 
-        const applyProfile = async (file, mirror) => {
+        const applyProfile = async (file, mirror, { evaluate = true } = {}) => {
           const profile = await fetchProfile(file);
 
           if (typeof profile.code === 'string') {
@@ -220,7 +225,9 @@ globalThis.all((pattern) =>
             globalThis.__applyProfileSettings?.(profile.settings);
           }
 
-          await mirror.evaluate();
+          if (evaluate) {
+            await mirror.evaluate();
+          }
           setStatus(`Loaded “${profile.name || file}”`);
         };
 
@@ -342,7 +349,8 @@ globalThis.all((pattern) =>
 
           localStorage.setItem(STORAGE_KEY, file);
           try {
-            await applyProfile(file, mirror);
+            // Only play on selection once the Start button has started audio.
+            await applyProfile(file, mirror, { evaluate: playbackStarted });
           } catch (error) {
             console.error('Could not load profile:', error);
             setStatus('Could not load profile', true);
@@ -370,32 +378,17 @@ globalThis.all((pattern) =>
             check();
           });
 
-        const whenP5Ready = () =>
-          new Promise((resolve) => {
-            if (globalThis.__p5Ready) {
-              resolve();
-              return;
-            }
-            // Don't hang forever if p5 failed to load.
-            const timer = setTimeout(resolve, 10000);
-            window.addEventListener(
-              'p5-ready',
-              () => {
-                clearTimeout(timer);
-                resolve();
-              },
-              { once: true },
-            );
-          });
-
         let starting = false;
+        let playbackStarted = false;
 
+        // Loads the profile list and the last used profile, but does not play
+        // anything yet: playback waits for the Start button.
         const start = async () => {
           if (starting) return;
           starting = true;
 
           try {
-            const [mirror] = await Promise.all([waitForMirror(), whenP5Ready()]);
+            const mirror = await waitForMirror();
             if (!mirror) return;
 
             installFx(mirror);
@@ -409,20 +402,22 @@ globalThis.all((pattern) =>
                 'Profiles unavailable — serve with python3 serve.py',
                 true,
               );
-              try {
-                await mirror.evaluate();
-              } catch (evalError) {
-                console.error('Strudel failed to start:', evalError);
-              }
               return;
             }
 
             const savedFile = localStorage.getItem(STORAGE_KEY);
-            const savedEntry = entries.find((entry) => entry.file === savedFile);
-            if (savedEntry) {
-              populateSelect(savedEntry.file);
+            const preferredFile = entries.some((entry) => entry.file === savedFile)
+              ? savedFile
+              : DEFAULT_PROFILE;
+            const preferredEntry = entries.find(
+              (entry) => entry.file === preferredFile,
+            );
+            if (preferredEntry) {
+              populateSelect(preferredEntry.file);
               try {
-                await applyProfile(savedEntry.file, mirror);
+                await applyProfile(preferredEntry.file, mirror, {
+                  evaluate: false,
+                });
                 return;
               } catch (error) {
                 console.warn('Could not restore the saved profile:', error);
@@ -432,40 +427,67 @@ globalThis.all((pattern) =>
             }
 
             setStatus('Editing current draft');
-            try {
-              await mirror.evaluate();
-            } catch (error) {
-              console.error('Strudel failed to start:', error);
-            }
           } finally {
             starting = false;
           }
         };
 
-        // Start the pattern as soon as the page has loaded. Strudel waits for
-        // samples to load before evaluating, so this is safe to call here.
         window.addEventListener('load', start);
 
-        // Browsers block audio until a user gesture. Strudel resumes its
-        // AudioContext on the first mousedown; this also covers keyboards and
-        // retries if the editor was not ready during load.
-        const unlockAudio = () => {
+        // ---- Start button ---------------------------------------------
+
+        const startEl = document.getElementById('start');
+
+        // Browsers block audio until a user gesture, so the first evaluation
+        // happens here. On iOS the same tap also grants gyroscope access
+        // (sketch.js listens for it).
+        const startPlayback = async () => {
+          if (playbackStarted) return;
+          playbackStarted = true;
+
+          // The button covers the whole screen, so clear it right away.
+          if (startEl) {
+            startEl.style.display = 'none';
+          }
+
+          const restoreStart = () => {
+            playbackStarted = false;
+            if (startEl) {
+              startEl.style.display = '';
+              startEl.textContent = 'start';
+            }
+          };
+
           if (typeof getAudioContext === 'function') {
             getAudioContext().resume?.();
           }
-          // `start` already owns the first evaluation; don't race it.
-          if (starting) return;
 
-          const mirror = repl?.editor;
-          if (mirror && !mirror.repl?.scheduler?.started) {
-            const pending = mirror.evaluate?.();
-            if (pending && typeof pending.catch === 'function') {
-              pending.catch(() => {});
-            }
+          const mirror = await waitForMirror();
+          if (!mirror) {
+            restoreStart();
+            return;
+          }
+
+          installFx(mirror);
+
+          try {
+            await mirror.evaluate();
+          } catch (error) {
+            console.error('Strudel failed to start:', error);
+            restoreStart();
           }
         };
-        window.addEventListener('pointerdown', unlockAudio, { once: true });
-        window.addEventListener('keydown', unlockAudio, { once: true });
+
+        startEl?.addEventListener('click', startPlayback);
+
+        // The editor lives inside the collapsed debug panel; ask CodeMirror to
+        // remeasure once the panel becomes visible.
+        const debugEl = document.getElementById('debug');
+        debugEl?.addEventListener('toggle', () => {
+          if (!debugEl.open) return;
+          window.dispatchEvent(new Event('resize'));
+          repl?.editor?.requestMeasure?.();
+        });
       })();
     </script>
   </body>

@@ -1,8 +1,8 @@
-# p5.js + Strudel
+# Strudel Gyro
 
-A minimal p5.js canvas with an embedded Strudel REPL. The Strudel pattern
-auto-starts when the page loads, the gyroscope drives the sound, and every
-triggered sound draws a circle on the canvas.
+A minimal page with an embedded Strudel REPL. Press the large **start** button
+to begin playback, and the gyroscope (or the fallback slider) drives the sound.
+The debug controls are collapsed by default.
 
 ## Gyroscope control
 
@@ -26,7 +26,8 @@ pattern in the editor stays untouched.
 
 ## Debug panel
 
-Values can be changed live from the panel:
+The panel is hidden by default; open the **Debug** disclosure to change values
+live:
 
 - **Gyro min / Gyro max (°/s)** — the magnitude window mapped to `0–1`
   (defaults `0` / `360`). Values below the minimum map to zero.
