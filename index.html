@@ -10,8 +10,11 @@
   <body>
     <canvas id="background" aria-hidden="true"></canvas>
     <main id="stage">
-      <button id="start" type="button">start</button>
-      <details id="debug" aria-label="Debug controls">
+      <button id="start" type="button">
+        <span>start</span>
+        <span id="start-progress" aria-hidden="true"></span>
+      </button>
+      <details id="debug" class="hidden" aria-label="Debug controls">
         <summary>Debug</summary>
         <div class="debug-row" id="profile-controls">
           <label for="profile-select">Profile</label>
@@ -454,7 +457,6 @@ globalThis.all((pattern) =>
             playbackStarted = false;
             if (startEl) {
               startEl.style.display = '';
-              startEl.textContent = 'start';
             }
           };
 
@@ -478,7 +480,58 @@ globalThis.all((pattern) =>
           }
         };
 
-        startEl?.addEventListener('click', startPlayback);
+        // ---- Hold to start --------------------------------------------
+
+        // The button starts playback only when it is held for a full second
+        // and then released.
+        const HOLD_MS = 1000;
+        let holding = false;
+        let holdStartedAt = 0;
+
+        const beginHold = (event) => {
+          if (playbackStarted || holding) return;
+          event?.preventDefault?.();
+          holding = true;
+          holdStartedAt = performance.now();
+          startEl?.classList.add('holding');
+        };
+
+        const cancelHold = () => {
+          if (!holding) return;
+          holding = false;
+          startEl?.classList.remove('holding');
+        };
+
+        const endHold = () => {
+          if (!holding) return;
+          const held = performance.now() - holdStartedAt;
+          holding = false;
+          startEl?.classList.remove('holding');
+          if (held >= HOLD_MS) {
+            startPlayback();
+          }
+        };
+
+        if (startEl) {
+          startEl.addEventListener('pointerdown', (event) => {
+            startEl.setPointerCapture?.(event.pointerId);
+            beginHold(event);
+          });
+          startEl.addEventListener('pointerup', endHold);
+          startEl.addEventListener('pointercancel', cancelHold);
+          startEl.addEventListener('blur', cancelHold);
+
+          startEl.addEventListener('keydown', (event) => {
+            if (event.key !== ' ' && event.key !== 'Enter') return;
+            event.preventDefault();
+            if (!event.repeat) beginHold(event);
+          });
+          startEl.addEventListener('keyup', (event) => {
+            if (event.key !== ' ' && event.key !== 'Enter') return;
+            event.preventDefault();
+            endHold();
+          });
+        }
 
         // The editor lives inside the collapsed debug panel; ask CodeMirror to
         // remeasure once the panel becomes visible.
@@ -488,6 +541,38 @@ globalThis.all((pattern) =>
           window.dispatchEvent(new Event('resize'));
           repl?.editor?.requestMeasure?.();
         });
+
+        // ---- Long-press to reveal debug --------------------------------
+
+        // Holding the screen for five seconds reveals the debug menu; a
+        // shorter press does nothing.
+        const DEBUG_HOLD_MS = 5000;
+        let debugHoldTimer = null;
+        let debugRevealed = false;
+
+        const revealDebug = () => {
+          if (debugRevealed) return;
+          debugRevealed = true;
+          debugHoldTimer = null;
+          debugEl?.classList.remove('hidden');
+          if (debugEl) debugEl.open = true;
+        };
+
+        const cancelDebugHold = () => {
+          if (debugHoldTimer !== null) {
+            clearTimeout(debugHoldTimer);
+            debugHoldTimer = null;
+          }
+        };
+
+        window.addEventListener('pointerdown', (event) => {
+          if (debugRevealed) return;
+          if (event.pointerType === 'mouse' && event.button !== 0) return;
+          cancelDebugHold();
+          debugHoldTimer = setTimeout(revealDebug, DEBUG_HOLD_MS);
+        });
+        window.addEventListener('pointerup', cancelDebugHold);
+        window.addEventListener('pointercancel', cancelDebugHold);
       })();
     </script>
   </body>

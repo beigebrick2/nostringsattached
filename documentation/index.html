@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Documentation</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: radial-gradient(
+          circle at 50% 50%,
+          #1a0d02 0%,
+          #0a0500 55%,
+          #000 100%
+        );
+      }
+
+      #background {
+        position: fixed;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+        cursor: crosshair;
+        touch-action: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="background" aria-hidden="true"></canvas>
+    <script>
+      (() => {
+        const MIN_SPACING = 26;
+        const MAX_SPACING = 46;
+        const TARGET_DIVISOR = 20; // shorter viewport edge / divisor = spacing
+        const OFF_RADIUS_RATIO = 0.2; // off circle radius relative to spacing
+        const ON_THRESHOLD = 0.15; // level above which a circle counts as "on"
+        const LEVEL_HALF_LIFE = 175; // ms for a lit circle to fade halfway (4x faster than 700)
+        const BURST_SPEED = 340; // px/s the ring expands
+        const BURST_LIFETIME = 1200; // ms a ring lives
+        const BURST_BAND = 80; // px thickness of the ring that lights circles
+        const MAX_BURSTS = 24;
+        const CONNECT_MAX_RING = 10; // farthest grid ring searched for a neighbour
+        const BURST_COOLDOWN = 90; // ms between bursts while the mouse moves
+        const BURST_MIN_DISTANCE = 6; // px the mouse must travel to burst again
+
+        const canvas = document.getElementById('background');
+        const ctx = canvas.getContext('2d');
+        const onSprite = createSprite(true);
+        const offSprite = createSprite(false);
+
+        let cols = 0;
+        let rows = 0;
+        let spacing = MIN_SPACING;
+        let offsetX = 0;
+        let offsetY = 0;
+        let levels = new Float32Array(0);
+        let offLayer = null;
+        let bursts = [];
+        let lastTime = 0;
+        let lastBurstAt = 0;
+        let lastBurstX = 0;
+        let lastBurstY = 0;
+
+        const constrain = (value, min, max) =>
+          Math.min(Math.max(value, min), max);
+
+        // Pre-renders one circle: yellow with a warm glow when on, dark orange
+        // with a black glow when off.
+        function createSprite(isOn) {
+          const size = 128;
+          const sprite = document.createElement('canvas');
+          sprite.width = size;
+          sprite.height = size;
+          const spriteCtx = sprite.getContext('2d');
+          const center = size / 2;
+          const gradient = spriteCtx.createRadialGradient(
+            center,
+            center,
+            0,
+            center,
+            center,
+            center,
+          );
+
+          if (isOn) {
+            gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
+            gradient.addColorStop(0.28, 'rgba(254, 249, 195, 0.95)');
+            gradient.addColorStop(0.5, 'rgba(253, 224, 71, 0.6)');
+            gradient.addColorStop(0.75, 'rgba(234, 179, 8, 0.22)');
+            gradient.addColorStop(1, 'rgba(234, 179, 8, 0)');
+          } else {
+            gradient.addColorStop(0, 'rgba(154, 52, 18, 1)');
+            gradient.addColorStop(0.4, 'rgba(88, 28, 8, 0.9)');
+            gradient.addColorStop(0.7, 'rgba(0, 0, 0, 0.65)');
+            gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          }
+
+          spriteCtx.fillStyle = gradient;
+          spriteCtx.beginPath();
+          spriteCtx.arc(center, center, center, 0, Math.PI * 2);
+          spriteCtx.fill();
+          return sprite;
+        }
+
+        function resize() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const viewWidth = window.innerWidth;
+          const viewHeight = window.innerHeight;
+
+          canvas.width = Math.max(1, Math.round(viewWidth * dpr));
+          canvas.height = Math.max(1, Math.round(viewHeight * dpr));
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          spacing = constrain(
+            Math.min(viewWidth, viewHeight) / TARGET_DIVISOR,
+            MIN_SPACING,
+            MAX_SPACING,
+          );
+          cols = Math.ceil(viewWidth / spacing) + 1;
+          rows = Math.ceil(viewHeight / spacing) + 1;
+          offsetX = (viewWidth - (cols - 1) * spacing) / 2;
+          offsetY = (viewHeight - (rows - 1) * spacing) / 2;
+          levels = new Float32Array(cols * rows);
+          bursts = [];
+
+          // The off state never changes, so render it once into its own layer.
+          offLayer = document.createElement('canvas');
+          offLayer.width = canvas.width;
+          offLayer.height = canvas.height;
+          const offCtx = offLayer.getContext('2d');
+          offCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+          const size = spacing * OFF_RADIUS_RATIO * 2;
+          for (let row = 0; row < rows; row++) {
+            for (let col = 0; col < cols; col++) {
+              const x = offsetX + col * spacing;
+              const y = offsetY + row * spacing;
+              offCtx.drawImage(offSprite, x - size / 2, y - size / 2, size, size);
+            }
+          }
+        }
+
+        // A burst is a ring expanding from a point; it lights the circles it
+        // passes over.
+        function spawnBurst(x, y) {
+          bursts.push({ x, y, born: performance.now() });
+          if (bursts.length > MAX_BURSTS) {
+            bursts.shift();
+          }
+        }
+
+        function exciteBurst(burst, age) {
+          const radius = (age / 1000) * BURST_SPEED;
+          const fade = 1 - age / BURST_LIFETIME;
+          const inner = radius - BURST_BAND;
+          const outer = radius + BURST_BAND;
+
+          const minCol = Math.max(
+            0,
+            Math.floor((burst.x - outer - offsetX) / spacing),
+          );
+          const maxCol = Math.min(
+            cols - 1,
+            Math.ceil((burst.x + outer - offsetX) / spacing),
+          );
+          const minRow = Math.max(
+            0,
+            Math.floor((burst.y - outer - offsetY) / spacing),
+          );
+          const maxRow = Math.min(
+            rows - 1,
+            Math.ceil((burst.y + outer - offsetY) / spacing),
+          );
+
+          for (let row = minRow; row <= maxRow; row++) {
+            const dy = offsetY + row * spacing - burst.y;
+            for (let col = minCol; col <= maxCol; col++) {
+              const dx = offsetX + col * spacing - burst.x;
+              const distance = Math.hypot(dx, dy);
+              if (distance < inner || distance > outer) {
+                continue;
+              }
+              const strength =
+                fade * (1 - Math.abs(distance - radius) / BURST_BAND);
+              if (strength <= 0) {
+                continue;
+              }
+              const index = row * cols + col;
+              if (levels[index] < strength) {
+                levels[index] = strength;
+              }
+            }
+          }
+        }
+
+        function draw() {
+          const viewWidth = window.innerWidth;
+          const viewHeight = window.innerHeight;
+
+          ctx.clearRect(0, 0, viewWidth, viewHeight);
+          ctx.drawImage(offLayer, 0, 0, viewWidth, viewHeight);
+
+          const lit = [];
+          for (let row = 0; row < rows; row++) {
+            for (let col = 0; col < cols; col++) {
+              const level = levels[row * cols + col];
+              if (level > ON_THRESHOLD) {
+                lit.push({ col, row, level });
+              }
+            }
+          }
+
+          drawConnections(lit);
+
+          for (const cell of lit) {
+            const x = offsetX + cell.col * spacing;
+            const y = offsetY + cell.row * spacing;
+            const size = spacing * (0.6 + 0.45 * cell.level);
+
+            ctx.globalAlpha = Math.min(1, 0.35 + 0.65 * cell.level);
+            ctx.drawImage(onSprite, x - size / 2, y - size / 2, size, size);
+          }
+          ctx.globalAlpha = 1;
+        }
+
+        // Each on circle draws a line to its closest on circle.
+        function drawConnections(lit) {
+          if (lit.length < 2) {
+            return;
+          }
+
+          ctx.lineCap = 'round';
+
+          for (const cell of lit) {
+            const nearest = findNearestLit(cell.col, cell.row);
+            if (!nearest) {
+              continue;
+            }
+
+            const x1 = offsetX + cell.col * spacing;
+            const y1 = offsetY + cell.row * spacing;
+            const x2 = offsetX + nearest.col * spacing;
+            const y2 = offsetY + nearest.row * spacing;
+            const alpha = Math.min(1, (cell.level + nearest.level) / 2);
+
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+
+            // Wide, faint stroke for the glow, thin bright stroke for the core.
+            ctx.strokeStyle = `rgba(234, 179, 8, ${0.22 * alpha})`;
+            ctx.lineWidth = spacing * 0.22;
+            ctx.stroke();
+
+            ctx.strokeStyle = `rgba(254, 249, 195, ${0.8 * alpha})`;
+            ctx.lineWidth = Math.max(1, spacing * 0.045);
+            ctx.stroke();
+          }
+        }
+
+        // Finds the closest lit cell by searching grid rings outward.
+        function findNearestLit(col, row) {
+          for (let ring = 1; ring <= CONNECT_MAX_RING; ring++) {
+            let best = null;
+            let bestDistance = Infinity;
+
+            for (let dr = -ring; dr <= ring; dr++) {
+              for (let dc = -ring; dc <= ring; dc++) {
+                if (Math.max(Math.abs(dr), Math.abs(dc)) !== ring) {
+                  continue;
+                }
+                const r = row + dr;
+                const c = col + dc;
+                if (r < 0 || r >= rows || c < 0 || c >= cols) {
+                  continue;
+                }
+                const level = levels[r * cols + c];
+                if (level <= ON_THRESHOLD) {
+                  continue;
+                }
+                const distance = dr * dr + dc * dc;
+                if (distance < bestDistance) {
+                  bestDistance = distance;
+                  best = { col: c, row: r, level };
+                }
+              }
+            }
+
+            if (best) {
+              return best;
+            }
+          }
+          return null;
+        }
+
+        function update(now) {
+          const dt = lastTime ? Math.min(0.1, (now - lastTime) / 1000) : 0;
+          lastTime = now;
+
+          // Fade every lit circle back towards off.
+          const decay = Math.pow(0.5, (dt * 1000) / LEVEL_HALF_LIFE);
+          if (decay < 1) {
+            for (let i = 0; i < levels.length; i++) {
+              const level = levels[i];
+              if (level === 0) {
+                continue;
+              }
+              const next = level * decay;
+              levels[i] = next < 0.01 ? 0 : next;
+            }
+          }
+
+          for (let i = bursts.length - 1; i >= 0; i--) {
+            const burst = bursts[i];
+            const age = now - burst.born;
+            if (age > BURST_LIFETIME) {
+              bursts.splice(i, 1);
+              continue;
+            }
+            exciteBurst(burst, age);
+          }
+
+          draw();
+          requestAnimationFrame(update);
+        }
+
+        // Bursts happen only while the mouse moves over the matrix.
+        canvas.addEventListener('pointermove', (event) => {
+          const now = performance.now();
+          if (now - lastBurstAt < BURST_COOLDOWN) {
+            return;
+          }
+          const x = event.clientX;
+          const y = event.clientY;
+          if (
+            Math.hypot(x - lastBurstX, y - lastBurstY) < BURST_MIN_DISTANCE
+          ) {
+            return;
+          }
+          lastBurstAt = now;
+          lastBurstX = x;
+          lastBurstY = y;
+          spawnBurst(x, y);
+        });
+
+        window.addEventListener('resize', resize);
+        resize();
+        requestAnimationFrame(update);
+      })();
+    </script>
+  </body>
+</html>

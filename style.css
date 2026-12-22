@@ -74,6 +74,12 @@ body {
   border: none;
   border-radius: 0;
   cursor: pointer;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
   text-shadow: 0 0 14px rgba(125, 211, 252, 0.8);
   box-shadow:
     inset 0 0 80px rgba(125, 211, 252, 0.18),
@@ -98,6 +104,34 @@ body {
     inset 0 0 260px rgba(124, 58, 237, 0.35);
 }
 
+/* Hold-to-start progress bar along the bottom edge. */
+#start-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 6px;
+  background: linear-gradient(90deg, var(--purple), var(--blue));
+  box-shadow: 0 0 18px rgba(125, 211, 252, 0.85);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.15s ease-out;
+}
+
+#start.holding #start-progress {
+  animation: hold-fill 1s linear forwards;
+  transition: none;
+}
+
+@keyframes hold-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
 /* ---- Debug panel (hidden until opened) ------------------------------ */
 
 #debug {
@@ -109,6 +143,11 @@ body {
   border-radius: 10px;
   font-size: 0.9rem;
   box-shadow: 0 0 24px rgba(124, 58, 237, 0.25);
+}
+
+/* The menu stays hidden until the screen has been held for five seconds. */
+#debug.hidden {
+  display: none;
 }
 
 #debug summary {
