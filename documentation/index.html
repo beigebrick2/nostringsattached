@@ -81,6 +81,29 @@
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.9);
       }
 
+      #documentation .title-link {
+        margin-top: -0.6rem;
+        font-size: clamp(0.95rem, 1.8vw, 1.15rem);
+      }
+
+      #documentation .title-link a {
+        color: #fff;
+        text-decoration: underline;
+        text-decoration-thickness: 0.06em;
+        text-underline-offset: 0.18em;
+        transition: opacity 0.15s ease;
+      }
+
+      #documentation .title-link a:hover {
+        opacity: 0.8;
+      }
+
+      #documentation .title-link a:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 4px;
+        border-radius: 3px;
+      }
+
       #documentation h2,
       #documentation h3 {
         margin: 0.5rem 0 0;
@@ -460,6 +483,14 @@
           alt="A hand holding the No Strings Attached phone mount by its cord"
         />
       </div>
+      <p class="title-link">
+        <a
+          href="https://github.com/beigebrick2/nostringsattached"
+          target="_blank"
+          rel="noopener noreferrer"
+          >github repository</a
+        >
+      </p>
       <hr />
       <h2>Overview</h2>
       <p>
@@ -542,7 +573,7 @@
       </div>
       <hr />
       <h1 class="try-heading">
-        <a href="../index.html">CLICK TO GO TO MAIN PROJECT</a>
+        <a href="../index.html">Try out NO STRINGS ATTACHED</a>
       </h1>
     </main>
     <script>
