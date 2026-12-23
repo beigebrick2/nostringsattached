@@ -52,17 +52,15 @@ body {
   inset: 0;
   z-index: 5;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: clamp(0.75rem, 3vh, 2rem);
   width: 100%;
   height: 100%;
   margin: 0;
   padding: 1rem;
   font: inherit;
-  font-size: clamp(3rem, 14vw, 10rem);
-  font-weight: 700;
-  letter-spacing: 0.3em;
-  text-indent: 0.3em;
   color: var(--blue);
   background:
     radial-gradient(
@@ -80,13 +78,31 @@ body {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
-  text-shadow: 0 0 14px rgba(125, 211, 252, 0.8);
   box-shadow:
     inset 0 0 80px rgba(125, 211, 252, 0.18),
     inset 0 0 200px rgba(124, 58, 237, 0.25);
   transition:
     box-shadow 0.2s ease,
     background 0.2s ease;
+}
+
+.start-title {
+  font-size: clamp(3rem, 14vw, 10rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  text-shadow: 0 0 14px rgba(125, 211, 252, 0.8);
+}
+
+/* Footer under the big start text. */
+.start-hint {
+  font-size: clamp(1rem, 3vw, 1.5rem);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-indent: 0.08em;
+  opacity: 0.85;
+  text-shadow: 0 0 10px rgba(125, 211, 252, 0.5);
 }
 
 #start:hover,

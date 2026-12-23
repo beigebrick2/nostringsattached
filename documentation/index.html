@@ -8,14 +8,20 @@
       html,
       body {
         margin: 0;
-        height: 100%;
-        overflow: hidden;
+        min-height: 100%;
+        overflow-x: hidden;
         background: radial-gradient(
           circle at 50% 50%,
           #1a0d02 0%,
           #0a0500 55%,
           #000 100%
         );
+      }
+
+      @font-face {
+        font-family: "Epkaisho";
+        src: url("../EPKAISHO.TTF") format("truetype");
+        font-display: swap;
       }
 
       #background {
@@ -27,10 +33,518 @@
         cursor: crosshair;
         touch-action: none;
       }
+
+      /* Scrolls with the page so all content stays reachable on mobile. */
+      #documentation {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1.5rem;
+        padding: clamp(1.5rem, 6vh, 4rem) clamp(1.25rem, 5vw, 4rem)
+          clamp(2.5rem, 8vh, 5rem);
+        text-align: left;
+      }
+
+      #documentation .title-row {
+        --title-size: clamp(2.25rem, 8.5vw, 5.75rem);
+        --title-image-height: clamp(6rem, 13vw, 11rem);
+        width: fit-content;
+        max-width: 100%;
+      }
+
+      #documentation .title-row h1 {
+        display: inline;
+        margin: 0;
+        font-family: "Epkaisho", "Times New Roman", serif;
+        font-size: var(--title-size);
+        font-weight: 400;
+        line-height: 1.05;
+        letter-spacing: 0.04em;
+        color: #fff;
+        text-shadow:
+          0 2px 4px #000,
+          0 6px 18px rgba(0, 0, 0, 0.9);
+      }
+
+      /* Inline so it hugs the heading text, even when the heading wraps. */
+      #documentation .title-image {
+        display: inline-block;
+        height: var(--title-image-height);
+        width: auto;
+        margin-left: clamp(0.75rem, 1.5vw, 1.5rem);
+        vertical-align: calc(
+          0.34 * var(--title-size) - var(--title-image-height) / 2
+        );
+        border-radius: 6px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.9);
+      }
+
+      #documentation h2,
+      #documentation h3 {
+        margin: 0.5rem 0 0;
+        font-family: "Epkaisho", "Times New Roman", serif;
+        font-weight: 400;
+        line-height: 1.1;
+        letter-spacing: 0.04em;
+        color: #fff;
+        text-shadow:
+          0 2px 4px #000,
+          0 6px 18px rgba(0, 0, 0, 0.9);
+      }
+
+      #documentation h2 {
+        font-size: clamp(1.75rem, 5vw, 3rem);
+      }
+
+      #documentation h3 {
+        font-size: clamp(1.4rem, 3.5vw, 2.25rem);
+      }
+
+      #documentation hr {
+        width: min(100%, 60ch);
+        height: 2px;
+        margin: 0;
+        border: 0;
+        background: #fff;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+      }
+
+      #documentation p {
+        max-width: 60ch;
+        margin: 0;
+        font-family: "Times New Roman", Times, serif;
+        font-size: clamp(1.05rem, 2vw, 1.35rem);
+        line-height: 1.6;
+        color: #fff;
+        text-shadow:
+          0 1px 3px #000,
+          0 4px 12px rgba(0, 0, 0, 0.9);
+      }
+      #documentation .video {
+        width: min(100%, 60ch);
+        aspect-ratio: 16 / 9;
+        overflow: hidden;
+        background: #000;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 6px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.9);
+      }
+
+      #documentation .video iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+
+      /* Side-by-side comparison: equal frames, cropped to stay the same size. */
+      #documentation .comparison {
+        display: flex;
+        align-items: flex-start;
+        gap: clamp(0.75rem, 2.5vw, 1.5rem);
+        width: min(100%, 60ch);
+      }
+
+      #documentation .comparison figure {
+        display: flex;
+        flex: 1 1 0;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.6rem;
+        min-width: 0;
+        margin: 0;
+      }
+
+      #documentation .comparison img {
+        display: block;
+        width: 100%;
+        aspect-ratio: 6 / 7;
+        object-fit: cover;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 6px;
+        background: #000;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.9);
+      }
+
+      #documentation .comparison .is-new img {
+        object-position: top;
+      }
+
+      #documentation .comparison figcaption {
+        font-family: "Epkaisho", "Times New Roman", serif;
+        font-size: clamp(1.1rem, 2.5vw, 1.5rem);
+        letter-spacing: 0.12em;
+        text-indent: 0.12em;
+        color: #fff;
+        text-shadow:
+          0 2px 4px #000,
+          0 4px 12px rgba(0, 0, 0, 0.9);
+      }
+
+      /* ---- Interactive Strudel demo ---------------------------------- */
+      #documentation .strudel-demo {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
+        width: min(100%, 60ch);
+      }
+
+      #documentation .demo-toggle {
+        align-self: flex-start;
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0.45rem 1rem 0.35rem 1.1rem;
+        font-family: "Epkaisho", "Times New Roman", serif;
+        font-size: clamp(1.05rem, 2.2vw, 1.35rem);
+        font-weight: 400;
+        line-height: 1.1;
+        letter-spacing: 0.1em;
+        color: #fff;
+        text-shadow:
+          0 1px 3px #000,
+          0 4px 12px rgba(0, 0, 0, 0.9);
+        background: rgba(38, 24, 8, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        border-radius: 6px;
+        box-shadow:
+          0 4px 16px rgba(0, 0, 0, 0.9),
+          inset 0 0 18px rgba(253, 224, 71, 0.12);
+        cursor: pointer;
+        transition:
+          background 0.15s ease,
+          border-color 0.15s ease,
+          box-shadow 0.15s ease,
+          opacity 0.15s ease;
+      }
+
+      #documentation .demo-toggle:hover {
+        background: rgba(64, 42, 12, 0.92);
+        border-color: rgba(255, 255, 255, 0.65);
+      }
+
+      #documentation .demo-toggle:active {
+        background: rgba(90, 60, 16, 0.95);
+      }
+
+      #documentation .demo-toggle:focus-visible {
+        outline: 2px solid #fde047;
+        outline-offset: 3px;
+      }
+
+      #documentation .demo-toggle:disabled,
+      #documentation .demo-toggle[aria-busy="true"] {
+        cursor: default;
+        opacity: 0.7;
+      }
+
+      #documentation .demo-toggle.is-playing {
+        border-color: rgba(253, 224, 71, 0.75);
+        box-shadow:
+          0 4px 16px rgba(0, 0, 0, 0.9),
+          0 0 18px rgba(253, 224, 71, 0.35),
+          inset 0 0 18px rgba(253, 224, 71, 0.22);
+      }
+
+      #documentation .strudel-frame {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 0.6rem 0.75rem;
+        overflow: hidden;
+        background: #16100a;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 6px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.9);
+      }
+
+      /* The web component only drives audio for the demo; its editor UI is hidden. */
+      #documentation #demo-repl,
+      #documentation #demo-repl + div {
+        display: none !important;
+      }
+
+      #documentation .demo-code {
+        display: block;
+        margin: 0;
+        font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas,
+          "Liberation Mono", monospace;
+        font-size: clamp(0.44rem, 2.2vw, 0.76rem);
+        line-height: 1.6;
+        white-space: pre;
+        color: #e7e1d8;
+      }
+
+      #documentation .demo-code .tok-var {
+        color: #82aaff;
+      }
+
+      #documentation .demo-code .tok-fn {
+        color: #89ddff;
+      }
+
+      #documentation .demo-code .tok-str {
+        color: #c3e88d;
+      }
+
+      #documentation .demo-code .tok-num {
+        color: #f78c6c;
+      }
+
+      #documentation .dist-slider {
+        box-sizing: border-box;
+        display: block;
+        width: 100%;
+        height: 1.5rem;
+        margin: 0;
+        padding: 0;
+        background: transparent;
+        -webkit-appearance: none;
+        appearance: none;
+        cursor: pointer;
+      }
+
+      #documentation .dist-slider::-webkit-slider-runnable-track {
+        height: 6px;
+        border-radius: 999px;
+        background: linear-gradient(
+          to right,
+          #fde047 0,
+          #fde047 var(--dist-fill, 100%),
+          rgba(255, 255, 255, 0.25) var(--dist-fill, 100%),
+          rgba(255, 255, 255, 0.25) 100%
+        );
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+      }
+
+      #documentation .dist-slider::-webkit-slider-thumb {
+        box-sizing: border-box;
+        -webkit-appearance: none;
+        appearance: none;
+        width: 18px;
+        height: 18px;
+        margin-top: -6px;
+        background: #fff;
+        border: 2px solid #16100a;
+        border-radius: 50%;
+        box-shadow:
+          0 0 0 1px rgba(255, 255, 255, 0.45),
+          0 2px 8px rgba(0, 0, 0, 0.9);
+      }
+
+      #documentation .dist-slider::-moz-range-track {
+        height: 6px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.25);
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
+      }
+
+      #documentation .dist-slider::-moz-range-progress {
+        height: 6px;
+        border-radius: 999px;
+        background: #fde047;
+      }
+
+      #documentation .dist-slider::-moz-range-thumb {
+        box-sizing: border-box;
+        width: 18px;
+        height: 18px;
+        background: #fff;
+        border: 2px solid #16100a;
+        border-radius: 50%;
+        box-shadow:
+          0 0 0 1px rgba(255, 255, 255, 0.45),
+          0 2px 8px rgba(0, 0, 0, 0.9);
+      }
+
+      #documentation .dist-slider:focus-visible {
+        outline: none;
+      }
+
+      #documentation .dist-slider:focus-visible::-webkit-slider-thumb {
+        box-shadow:
+          0 0 0 2px #16100a,
+          0 0 0 4px #fde047;
+      }
+
+      #documentation .dist-slider:focus-visible::-moz-range-thumb {
+        box-shadow:
+          0 0 0 2px #16100a,
+          0 0 0 4px #fde047;
+      }
+
+      #documentation .demo-caption {
+        margin: -0.4rem 0 0;
+        font-family: "Times New Roman", Times, serif;
+        font-size: clamp(0.85rem, 1.6vw, 1rem);
+        font-style: italic;
+        line-height: 1.4;
+        color: #fff;
+        opacity: 0.85;
+        text-shadow:
+          0 1px 3px #000,
+          0 3px 10px rgba(0, 0, 0, 0.9);
+      }
+
+      #documentation .demo-figure {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.6rem;
+        margin: 0;
+      }
+
+      #documentation .demo-figure figcaption {
+        font-family: "Epkaisho", "Times New Roman", serif;
+        font-size: clamp(1.1rem, 2.5vw, 1.5rem);
+        letter-spacing: 0.12em;
+        text-indent: 0.12em;
+        color: #fff;
+        text-shadow:
+          0 2px 4px #000,
+          0 4px 12px rgba(0, 0, 0, 0.9);
+      }
+
+      #documentation .demo-diagram {
+        box-sizing: border-box;
+        display: block;
+        width: 100%;
+        height: auto;
+        background: #0b0906;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 6px;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.9);
+      }
+
+      #documentation .try-heading {
+        margin: 0.5rem 0 0;
+        font-family: "Epkaisho", "Times New Roman", serif;
+        font-size: clamp(2rem, 6vw, 4rem);
+        font-weight: 400;
+        line-height: 1.05;
+        letter-spacing: 0.04em;
+        color: #fff;
+        text-shadow:
+          0 2px 4px #000,
+          0 6px 18px rgba(0, 0, 0, 0.9);
+      }
+
+      #documentation .try-heading a {
+        color: inherit;
+        text-decoration: underline;
+        text-decoration-thickness: 0.06em;
+        text-underline-offset: 0.14em;
+        transition: opacity 0.15s ease;
+      }
+
+      #documentation .try-heading a:hover {
+        opacity: 0.8;
+      }
+
+      #documentation .try-heading a:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 6px;
+        border-radius: 4px;
+      }
     </style>
   </head>
   <body>
     <canvas id="background" aria-hidden="true"></canvas>
+    <main id="documentation">
+      <div class="title-row">
+        <h1>NO STRINGS ATTACHED</h1>
+        <img
+          class="title-image"
+          src="acrio.png"
+          alt="A hand holding the No Strings Attached phone mount by its cord"
+        />
+      </div>
+      <hr />
+      <h2>Overview</h2>
+      <p>
+        <b>No Strings Attached</b> is an interactive musical software that runs
+        on your phone’s browser. It uses the phone’s accelerometer data in order
+        to turn movement into music. The program is based on Strudel, a live
+        coding language for creating music with patterns.
+      </p>
+      <div class="video">
+        <iframe
+          src="https://www.youtube.com/embed/EbYNm8RDeLE"
+          title="No Strings Attached — YouTube video"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerpolicy="strict-origin-when-cross-origin"
+          allowfullscreen
+        ></iframe>
+      </div>
+      <h3>Development</h3>
+      <p>
+        The project didn’t change much hardware-wise. I created these wooden
+        clamp attachments for your phone (see key image) for a more streamlined
+        and guided usage of the program. In Phase 1 my software visuals were
+        very minimal, whereas in Phase 2 I was able to make the visuals far
+        more polished.
+      </p>
+      <div class="comparison">
+        <figure class="is-old">
+          <img
+            src="../old.png"
+            alt="Phase 1 interface with blue circles on a light background and the old debug panel"
+          />
+          <figcaption>OLD</figcaption>
+        </figure>
+        <figure class="is-new">
+          <img
+            src="../controlpanel.png"
+            alt="Phase 2 dark-themed control panel with updated sliders and code editor"
+          />
+          <figcaption>NEW</figcaption>
+        </figure>
+      </div>
+      <h2>Technical</h2>
+      <p>
+        The software works by recording your phone’s accelerometer data. It
+        then maps the total magnitude of the accelerometer read (meters per
+        second) to a range of 0 to 1. Using this range, I can linearly
+        interpolate different effects on Strudel. Effects include delay,
+        distortion, pitch transposition, low-pass filter, reverb, etc.
+      </p>
+      <div class="strudel-demo">
+        <figure class="demo-figure">
+          <img
+            class="demo-diagram"
+            src="../diagram.png"
+            alt="Diagram of four people using devices: fast movement produces fast movement events, slow movement produces slow movement events, and consistent medium movement produces consistent medium movement events"
+          />
+          <figcaption>Technical Diagram</figcaption>
+        </figure>
+        <button id="demo-toggle" class="demo-toggle" type="button">
+          Play
+        </button>
+        <div class="strudel-frame">
+          <code class="demo-code" id="demo-code"><span class="tok-var">$:</span><span class="tok-fn">sound</span>(<span class="tok-str">"blue*1, pink*2"</span>).<span class="tok-fn">dist</span>(<span class="tok-num" id="demo-dist">5</span>).<span class="tok-fn">lpf</span>(<span class="tok-num">800</span>).<span class="tok-fn">lpq</span>(<span class="tok-num">15</span>).<span class="tok-fn">gain</span>(<span class="tok-num">0.4</span>)</code>
+          <strudel-editor
+            id="demo-repl"
+            code='$:sound("blue*1, pink*2").dist(5).lpf(800).lpq(15).gain(0.4)'
+          ></strudel-editor>
+        </div>
+        <input
+          id="dist-slider"
+          class="dist-slider"
+          type="range"
+          min="1"
+          max="5"
+          step="0.1"
+          value="5"
+          aria-label="Distortion amount (dist)"
+        />
+        <p class="demo-caption">EXAMPLE: Slider controls the distortion</p>
+      </div>
+      <hr />
+      <h1 class="try-heading">
+        <a href="../index.html">CLICK TO GO TO MAIN PROJECT</a>
+      </h1>
+    </main>
     <script>
       (() => {
         const MIN_SPACING = 26;
@@ -219,7 +733,7 @@
           for (const cell of lit) {
             const x = offsetX + cell.col * spacing;
             const y = offsetY + cell.row * spacing;
-            const size = spacing * (0.6 + 0.45 * cell.level);
+            const size = spacing * (0.42 + 0.3 * cell.level);
 
             ctx.globalAlpha = Math.min(1, 0.35 + 0.65 * cell.level);
             ctx.drawImage(onSprite, x - size / 2, y - size / 2, size, size);
@@ -350,6 +864,137 @@
         window.addEventListener('resize', resize);
         resize();
         requestAnimationFrame(update);
+      })();
+    </script>
+    <script src="https://unpkg.com/@strudel/repl@latest"></script>
+    <script>
+      (() => {
+        const replEl = document.getElementById('demo-repl');
+        const toggleEl = document.getElementById('demo-toggle');
+        const sliderEl = document.getElementById('dist-slider');
+        const distEl = document.getElementById('demo-dist');
+        const codeEl = document.getElementById('demo-code');
+        if (!replEl || !toggleEl || !sliderEl || !distEl || !codeEl) {
+          return;
+        }
+
+        const MIN_DIST = 1;
+        const MAX_DIST = 5;
+        const REEVAL_DELAY = 120;
+        const initialCode = codeEl.textContent;
+
+        const formatDist = (value) => {
+          const rounded = Math.round(value * 10) / 10;
+          return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+        };
+
+        const buildCode = (dist) =>
+          initialCode.replace(/\.dist\([^)]*\)/, `.dist(${dist})`);
+
+        let dist = Number(sliderEl.value);
+        let currentCode = buildCode(formatDist(dist));
+        let evalTimer = 0;
+        let starting = false;
+        let pendingEval = false;
+
+        const getMirror = () => replEl.editor || null;
+
+        const paintSlider = () => {
+          const pct = ((dist - MIN_DIST) / (MAX_DIST - MIN_DIST)) * 100;
+          sliderEl.style.setProperty('--dist-fill', `${pct}%`);
+        };
+
+        const setPlaying = (playing) => {
+          toggleEl.textContent = playing ? 'Pause' : 'Play';
+          toggleEl.classList.toggle('is-playing', playing);
+        };
+
+        // Keeps the hidden Strudel editor in sync with the code shown in the
+        // frame, so the next evaluation uses the slider's current value.
+        const syncEditor = () => {
+          const mirror = getMirror();
+          if (!mirror) return;
+          if (mirror.editor.state.doc.toString() !== currentCode) {
+            mirror.setCode(currentCode);
+          }
+        };
+
+        const evaluateWhenPlaying = () => {
+          const mirror = getMirror();
+          if (!mirror) return;
+          if (!mirror.repl.scheduler.started) {
+            // If the first evaluation is still pending, re-evaluate once it starts.
+            if (starting) pendingEval = true;
+            return;
+          }
+          clearTimeout(evalTimer);
+          evalTimer = setTimeout(() => {
+            mirror.evaluate().catch((error) => {
+              console.error('Strudel demo failed to update:', error);
+            });
+          }, REEVAL_DELAY);
+        };
+
+        const mirror = getMirror();
+        if (mirror) {
+          syncEditor();
+          replEl.addEventListener('update', (event) => {
+            setPlaying(Boolean(event.detail?.started));
+          });
+        } else {
+          toggleEl.disabled = true;
+          toggleEl.title = 'Strudel could not be loaded';
+        }
+        paintSlider();
+        setPlaying(false);
+
+        sliderEl.addEventListener('input', () => {
+          dist = Number(sliderEl.value);
+          paintSlider();
+          const text = formatDist(dist);
+          distEl.textContent = text;
+          currentCode = buildCode(text);
+          syncEditor();
+          evaluateWhenPlaying();
+        });
+
+        toggleEl.addEventListener('click', async () => {
+          const currentMirror = getMirror();
+          if (!currentMirror || starting) return;
+
+          if (currentMirror.repl.scheduler.started) {
+            clearTimeout(evalTimer);
+            currentMirror.stop();
+            setPlaying(false);
+            return;
+          }
+
+          starting = true;
+          // Keep the button focusable (disabling it would drop keyboard focus).
+          toggleEl.setAttribute('aria-busy', 'true');
+          toggleEl.textContent = 'Starting...';
+          try {
+            // The Strudel component unlocks audio on mousedown; dispatch one so
+            // keyboard activation (Enter/Space) unlocks it the same way.
+            document.dispatchEvent(new MouseEvent('mousedown'));
+            if (typeof getAudioContext === 'function') {
+              getAudioContext().resume?.();
+            }
+            syncEditor();
+            await currentMirror.evaluate();
+            if (pendingEval && currentMirror.repl.scheduler.started) {
+              pendingEval = false;
+              await currentMirror.evaluate();
+            }
+          } catch (error) {
+            console.error('Strudel demo failed to start:', error);
+          } finally {
+            starting = false;
+            pendingEval = false;
+            toggleEl.removeAttribute('aria-busy');
+            setPlaying(Boolean(currentMirror.repl.scheduler.started));
+          }
+        });
       })();
     </script>
   </body>
